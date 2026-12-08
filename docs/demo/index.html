@@ -1,0 +1,1251 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Mesh Barista Simulated Demo</title>
+<meta name="claude:search" content="An interactive simulated demo of Mesh Barista, a three-node ESP32 drink-pouring system. The real web dashboard runs against a browser simulation of the nodes: order drinks, pour, unplug nodes, split the radio mesh and watch the safe-state logic react. A drawing of the reservoirs, cup and boards sits above a guided ten-step demo.">
+<!-- Mesh Barista dashboard. This is the readable source: after editing it, run
+     dashboard_src/build_assets.py to rebuild dashboard_html.h in all three sketch folders. -->
+</head><body>
+<style>
+:root{
+  --bg:#ECEFF2; --surface:#FFFFFF; --surface2:#F4F7F9; --line:#D2DADF; --line-soft:#E3E9ED;
+  --text:#0F1A21; --muted:#586875; --accent:#9A6B16; --accent-ink:#FFFFFF;
+  --ok:#14795A; --warn:#A96F12; --crit:#BB3A2D; --cool:#1E6EA6; --band:rgba(30,110,166,.10);
+  --shadow:0 1px 2px rgba(16,30,40,.08),0 8px 20px rgba(16,30,40,.05);
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+/* Dark is black: pure black page, neutral grey surfaces, no blue tint. */
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#000000; --surface:#0E0E0E; --surface2:#171717; --line:#2B2B2B; --line-soft:#1E1E1E;
+  --text:#EDEDED; --muted:#9E9E9E; --accent:#D9A441; --accent-ink:#141006;
+  --ok:#3FB68B; --warn:#E3A63A; --crit:#E8645A; --cool:#62AEE0; --band:rgba(98,174,224,.13);
+  --shadow:none;
+}}
+:root[data-theme="dark"]{
+  --bg:#000000; --surface:#0E0E0E; --surface2:#171717; --line:#2B2B2B; --line-soft:#1E1E1E;
+  --text:#EDEDED; --muted:#9E9E9E; --accent:#D9A441; --accent-ink:#141006;
+  --ok:#3FB68B; --warn:#E3A63A; --crit:#E8645A; --cool:#62AEE0; --band:rgba(98,174,224,.13);
+  --shadow:none;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.45;
+  -webkit-text-size-adjust:100%}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px 40px}
+h1,h2,h3{margin:0;font-weight:650;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent)}
+.lbl{font-size:11px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--muted)}
+
+
+/* ---------- top bar ---------- */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:30;background:var(--surface);
+  border-bottom:1px solid var(--line)}
+.bar-in{max-width:1180px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap}
+.mark{display:flex;align-items:baseline;gap:9px;margin-right:auto}
+.mark b{font-size:17px;letter-spacing:.10em;font-weight:700}
+.mark span{font-size:11px;letter-spacing:.09em;color:var(--muted);text-transform:uppercase}
+.chip{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);border-radius:999px;
+  padding:4px 11px;font-size:12px;background:var(--surface2);white-space:nowrap}
+.chip .num{font-size:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:0 0 8px}
+.dot.live{background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 22%,transparent)}
+.dot.down{background:var(--crit);box-shadow:0 0 0 3px color-mix(in srgb,var(--crit) 22%,transparent)}
+.iconbtn{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:5px 10px;
+  cursor:pointer;font-size:12px;font-weight:600;min-height:30px}
+.iconbtn:hover{border-color:var(--accent)}
+
+/* ---------- tabs ---------- */
+.tabs{display:flex;gap:2px;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:3px;
+  margin:16px 0 18px;overflow-x:auto;scrollbar-width:none}
+.tab{flex:1 1 auto;border:0;background:transparent;border-radius:8px;padding:9px 14px;cursor:pointer;
+  font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.tab[aria-selected="true"]{background:var(--surface);color:var(--text);box-shadow:var(--shadow);
+  outline:1px solid var(--line)}
+.page[hidden]{display:none}
+
+/* ---------- banners ---------- */
+.banner{display:flex;gap:12px;align-items:center;border-radius:10px;padding:11px 14px;margin-bottom:14px;
+  border:1px solid var(--line);background:var(--surface2);font-size:13px;flex-wrap:wrap}
+.banner.demo{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--surface))}
+.banner.err{border-color:var(--crit);background:color-mix(in srgb,var(--crit) 12%,var(--surface))}
+.banner b{font-weight:700}
+.banner .iconbtn,.banner .btn{margin-left:auto}
+
+/* ---------- session strip ---------- */
+.session{border:1px solid var(--line);border-left:4px solid var(--muted);border-radius:12px;background:var(--surface);
+  box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+.session.active{border-left-color:var(--ok)}
+.session.warn{border-left-color:var(--warn)}
+.session.crit{border-left-color:var(--crit)}
+.session-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.state{font-size:17px;font-weight:700;letter-spacing:.04em}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px 18px}
+.fact{min-width:0}
+.fact .lbl{display:block;margin-bottom:2px}
+.fact .v{font-family:var(--mono);font-size:15px;overflow-wrap:anywhere}
+.fact .v.text{font-family:var(--sans);font-size:14px}
+.assign{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:1px dashed var(--line)}
+.assign input{flex:1 1 220px;min-width:0;padding:9px 11px;border:1px solid var(--line);border-radius:8px;
+  background:var(--surface2);font-family:var(--mono)}
+.btn{border:1px solid transparent;background:var(--accent);color:var(--accent-ink);font-weight:650;font-size:13px;
+  border-radius:8px;padding:9px 14px;cursor:pointer;min-height:38px}
+.btn:hover{filter:brightness(1.07)}
+.btn.ghost{background:var(--surface2);color:var(--text);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--accent);filter:none}
+.btn.danger{background:var(--crit);color:#fff}
+.btn.quiet-danger{background:var(--surface2);color:var(--crit);border-color:color-mix(in srgb,var(--crit) 45%,var(--line))}
+.btn.quiet-danger:hover{border-color:var(--crit)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:none}
+.btn.small{padding:4px 10px;font-size:12px;min-height:30px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ---------- readout tiles ---------- */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 15px;box-shadow:var(--shadow)}
+.tile .big{font-family:var(--mono);font-size:30px;font-weight:600;line-height:1.1;margin:6px 0 2px;
+  font-variant-numeric:tabular-nums}
+.tile .sub{font-size:12px;color:var(--muted)}
+.tile.bad .big{color:var(--crit)}
+.tile .big.small{font-size:19px}
+
+/* ---------- cards ---------- */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);
+  padding:16px;margin-bottom:14px}
+.card-head{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin-bottom:12px}
+.card-head h2{font-size:15px;letter-spacing:.02em}
+.card-head .lbl{margin-left:auto}
+.card-head .push{margin-left:auto}
+
+/* ---------- feed / tables ---------- */
+.feed{list-style:none;margin:0;padding:0;max-height:264px;overflow-y:auto}
+.feed li{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:13px;align-items:center}
+.feed li:last-child{border-bottom:0}
+.feed time{font-family:var(--mono);font-size:12px;color:var(--muted);flex:0 0 auto}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);
+  font-weight:600;padding:0 10px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 10px 10px 0;border-bottom:1px solid var(--line-soft);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+td.mono,.mono{font-family:var(--mono);overflow-wrap:anywhere}
+td.nowrap{white-space:nowrap}
+.pill{display:inline-block;border-radius:999px;padding:2px 9px;font-size:11px;font-weight:650;letter-spacing:.04em;
+  border:1px solid var(--line);background:var(--surface2);white-space:nowrap}
+.pill.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.pill.warn{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.pill.crit{color:var(--crit);border-color:color-mix(in srgb,var(--crit) 45%,var(--line))}
+.pill.cool{color:var(--cool);border-color:color-mix(in srgb,var(--cool) 45%,var(--line))}
+.empty{color:var(--muted);font-size:13px;padding:8px 0}
+.rowbtns{display:flex;gap:8px;flex-wrap:wrap}
+.rowbtns.end{justify-content:flex-end}
+.hint{font-size:12px;color:var(--muted);margin:10px 0 0}
+.steps{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.steps li{margin:3px 0}
+pre.log{margin:0;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:12px;
+  font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-word;max-height:300px;overflow:auto}
+
+#toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  z-index:60;display:flex;flex-direction:column;gap:8px;width:min(440px,calc(100% - 32px))}
+.toast{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;
+  padding:10px 13px;box-shadow:var(--shadow);font-size:13px}
+.toast.ok{border-left-color:var(--ok)}
+.toast.err{border-left-color:var(--crit)}
+
+/* ---------- gauges ---------- */
+.gauge{height:12px;border:1px solid var(--line);border-radius:6px;background:var(--surface2);overflow:hidden;margin:8px 0 6px}
+.gauge > i{display:block;height:100%;background:var(--ok);width:0}
+.gauge.warn > i{background:var(--warn)}
+.gauge.crit > i{background:var(--crit)}
+
+.assign label{display:flex;flex-direction:column;gap:4px;flex:1 1 130px;min-width:0}
+.assign label input,.assign label select{flex:0 0 auto;width:100%;padding:9px 11px;border:1px solid var(--line);
+  border-radius:8px;background:var(--surface2)}
+
+@media print{
+  .bar,.tabs,#toasts,.no-print{display:none!important}
+  html,body{background:#fff;color:#000}
+  .card,.session{box-shadow:none;border-color:#bbb;break-inside:avoid}
+  .wrap{max-width:none;padding:0}
+}
+/* ---------- barista additions ---------- */
+.split{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:14px}
+@media(max-width:820px){.split{grid-template-columns:minmax(0,1fr)}}
+.tile .gauge{margin:8px 0 6px}
+.paths{list-style:none;margin:0;padding:0;font-size:13px}
+.paths li{display:flex;gap:8px 10px;align-items:center;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line-soft)}
+.paths li:last-child{border-bottom:0}
+.assign.first{border-top:0;margin-top:0;padding-top:0}
+.session-top .push{margin-left:auto}
+/* ---------- order tab ---------- */
+.field{display:flex;flex-direction:column;gap:5px;max-width:360px}
+.field input{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface2);font-size:16px}
+.menu{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:14px}
+.drink{text-align:left;border:1px solid var(--line);background:var(--surface2);border-radius:10px;padding:12px 13px;
+  cursor:pointer;min-height:66px;display:flex;flex-direction:column;gap:3px}
+.drink b{font-size:15px;font-weight:650}
+.drink span{font-size:12px;color:var(--muted)}
+.drink:hover{border-color:var(--accent)}
+.drink[aria-checked="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);
+  background:color-mix(in srgb,var(--accent) 11%,var(--surface))}
+.nowpour{border:1px solid color-mix(in srgb,var(--ok) 45%,var(--line));border-radius:10px;padding:12px 14px;
+  margin-bottom:10px;background:color-mix(in srgb,var(--ok) 9%,var(--surface));display:flex;gap:6px 12px;
+  align-items:center;flex-wrap:wrap}
+.nowpour b{font-size:15px}
+.steps-inline{display:flex;gap:6px;flex-wrap:wrap;margin-left:auto}
+.queue{list-style:none;margin:0;padding:0}
+.queue li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line-soft);font-size:14px}
+.queue li:last-child{border-bottom:0}
+.queue .pos{font-family:var(--mono);color:var(--muted);flex:0 0 2.2em}
+.queue .who{font-weight:650;overflow-wrap:anywhere}
+.queue .what{color:var(--muted);margin-right:auto}
+.queue li.mine .pos{color:var(--accent);font-weight:700}
+</style>
+
+<header class="bar">
+  <div class="bar-in">
+    <div class="mark"><b>MESH BARISTA</b><span>PR2</span></div>
+    <span class="chip"><span class="dot" id="linkdot"></span><span id="served">Connecting</span>
+      <span class="num" id="ip"></span></span>
+    <button class="iconbtn" id="theme" type="button" title="Switch light / black">◐</button>
+  </div>
+</header>
+
+<style>
+/* VOICE: a bench demo of the real console, calm and technical, the dashboard's own look.
+   IDEA: the machine on the bench above its live console: pull a plug, watch the page react.
+   PICTURE: the pod drawn flat: three reservoirs, tubes to the head, the cup, three ESP32 boards and their radio links.
+   COLOUR and TYPE: the dashboard's tokens; ingredient colours for liquid; mint for radio links.
+   LAYOUT: drawing left, guided tour and bench controls right; stacks below 820px. */
+.sim{background:var(--surface);border-bottom:1px solid var(--line)}
+.sim-in{max-width:1180px;margin:0 auto;padding:14px 16px 16px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px}
+@media(max-width:820px){.sim-in{grid-template-columns:minmax(0,1fr)}}
+.sim-head{grid-column:1/-1;display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap}
+.sim-head h1{font-size:20px;letter-spacing:.01em}
+.sim-head p{margin:0;color:var(--muted);font-size:13px;flex:1 1 320px}
+.sim-view{display:flex;gap:6px}
+.sim-fig{position:relative;background:var(--surface2);border:1px solid var(--line);border-radius:12px;min-height:300px}
+.sim-fig svg{position:absolute;inset:0;width:100%;height:100%}
+.sim-side{display:flex;flex-direction:column;gap:10px}
+.sim-tour{border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:12px 14px;background:var(--surface2)}
+.sim-tour h2{font-size:15px;margin:2px 0 4px}
+.sim-tour p{margin:0 0 10px;font-size:13px;color:var(--muted)}
+.sim-tour .rowbtns{align-items:center}
+.sim-step{font-family:var(--mono);font-size:12px;color:var(--muted);margin-left:auto}
+.sim-grp{display:grid;grid-template-columns:7.2em minmax(0,1fr);gap:6px 10px;align-items:center;font-size:13px}
+.sim-grp>span{color:var(--muted);font-size:12px;font-weight:600}
+.sim-grp .rowbtns{gap:6px}
+.sim .btn.small{min-height:34px}
+.sim-on{background:color-mix(in srgb,var(--ok) 16%,var(--surface2))!important;border-color:var(--ok)!important;color:var(--text)!important}
+.sim-off{background:color-mix(in srgb,var(--crit) 12%,var(--surface2))!important;border-color:var(--crit)!important;color:var(--crit)!important}
+.sim-sel{outline:2px solid var(--accent);outline-offset:-1px}
+.sim-note{font-size:11.5px;color:var(--muted);margin:0}
+.sim-fig text{font-family:var(--sans);fill:var(--text)}
+.sim-fig .t-m{fill:var(--muted);font-size:11px}
+.sim-fig .t-s{font-size:12px;font-weight:600}
+.sim-fig .t-n{font-family:var(--mono);font-size:11px}
+.sim-flow{stroke-dasharray:6 6;animation:simflow .6s linear infinite}
+@keyframes simflow{to{stroke-dashoffset:-12}}
+@media(prefers-reduced-motion:reduce){.sim-flow{animation:none}}
+</style>
+<section class="sim" aria-label="Simulated bench">
+  <div class="sim-in">
+    <div class="sim-head">
+      <h1>Mesh Barista: simulated demo</h1>
+      <p>The real dashboard below, talking to a simulation of the three nodes that follows the firmware's rules. Pull a plug, split the radio, fill the cup, and watch the page react. Nothing here touches hardware.</p>
+      <div class="sim-view"><button class="btn ghost small" type="button" id="simOp">Operator view</button><button class="btn ghost small" type="button" id="simGuest">Guest view</button></div>
+    </div>
+    <div class="sim-fig" id="simFig"><svg id="simSvg" viewBox="0 0 640 345" preserveAspectRatio="xMidYMid meet" role="img" aria-label="The machine: three reservoirs, tubes to the head, the serving cup, and the three ESP32 nodes with their radio links"></svg></div>
+    <div class="sim-side">
+      <div class="sim-tour" aria-live="polite">
+        <div class="rowbtns"><span class="lbl">Guided demo</span><span class="sim-step" id="tStep">1 / 10</span></div>
+        <h2 id="tTitle">—</h2>
+        <p id="tText">—</p>
+        <div class="rowbtns">
+          <button class="btn small" type="button" id="tDo">Do it</button>
+          <button class="btn ghost small" type="button" id="tPrev">Back</button>
+          <button class="btn ghost small" type="button" id="tNext">Next step</button>
+        </div>
+      </div>
+      <div class="sim-grp">
+        <span>Power</span><div class="rowbtns" id="gPow"></div>
+        <span>Phone Wi-Fi on</span><div class="rowbtns" id="gPhone"></div>
+        <span>Radio</span><div class="rowbtns"><button class="btn ghost small" type="button" id="bSplit">Nodes 1 and 3 out of range</button></div>
+        <span>Joystick</span><div class="rowbtns"><button class="btn ghost small" type="button" id="bJoy">Click (Node 2)</button><button class="btn ghost small" type="button" id="bGuests">3 guests order</button></div>
+        <span>Liquids</span><div class="rowbtns"><button class="btn ghost small" type="button" id="bServe">Serve the cup</button><button class="btn ghost small" type="button" id="bDrain">Drain milk</button><button class="btn ghost small" type="button" id="bFill">Refill all</button></div>
+      </div>
+      <p class="sim-note">Pump flow is the firmware default, 20 mL/s, and the cup holds 200 mL at 100 %. Both are estimates until measured on the hardware.</p>
+    </div>
+  </div>
+</section>
+
+<div class="wrap">
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" aria-selected="false" data-page="order">Order</button>
+    <button class="tab" role="tab" aria-selected="true" data-page="live">Live</button>
+    <button class="tab optab" role="tab" aria-selected="false" data-page="test">Test</button>
+    <button class="tab optab" role="tab" aria-selected="false" data-page="system">System</button>
+  </div>
+
+  <div class="banner demo" id="demobar" hidden>
+    <b>Demo data.</b><span>No node is answering at this address, so every number below is made up.</span>
+    <button class="iconbtn" type="button" id="retry">Retry</button>
+  </div>
+  <div class="banner err" id="lostbar" hidden>
+    <b id="losthead">No answer from the node.</b><span id="lostmsg">Showing the last values it sent.</span>
+  </div>
+  <div class="banner demo" id="failbar" hidden>
+    <b id="failhead">Reading from another node.</b><span>Your device hopped to a different node's Wi-Fi.</span>
+  </div>
+
+  <!-- ============================ ORDER =========================== -->
+  <section class="page" id="page-order" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Order a drink</h2><span class="lbl">poured in turn</span></div>
+      <label class="field"><span class="lbl">Your name</span>
+        <input id="oname" maxlength="10" autocomplete="given-name" autocapitalize="words" placeholder="Up to 10 letters"></label>
+      <div class="menu" id="menu" role="radiogroup" aria-label="Drink"></div>
+      <div class="rowbtns" style="margin-top:14px">
+        <button class="btn" type="button" id="orderbtn">Place order</button>
+      </div>
+      <p class="hint" id="ordermsg">Pick a drink and enter your name. The barista pours the orders in turn, and this page tells you when yours is ready.</p>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Queue</h2><span class="lbl" id="qlbl">—</span></div>
+      <div class="nowpour" id="nowpour" hidden></div>
+      <ol class="queue" id="queue"><li class="muted">Waiting for the first reading…</li></ol>
+      <div class="rowbtns" id="opbtns" style="margin-top:12px" hidden>
+        <button class="btn" type="button" id="nextbtn" data-cmd="next" data-need="1" data-label="Pour next order">Pour next order</button>
+      </div>
+      <p class="hint" id="ophint" hidden>Operator view (this page was opened with <span class="mono">#op</span>). Pour next starts
+        the order at the top, the same as a joystick click. Put an empty cup under the outlet first.</p>
+    </div>
+  </section>
+
+  <!-- ============================ LIVE ============================ -->
+  <section class="page" id="page-live">
+    <div class="session" id="session">
+      <div class="session-top">
+        <span class="state" id="state">—</span>
+        <span class="pill" id="statepill">Waiting for the first reading</span>
+        <span class="lbl push" id="polled">—</span>
+      </div>
+      <div class="facts">
+        <div class="fact"><span class="lbl">Pump</span><span class="v text" id="pumpnow">—</span></div>
+        <div class="fact"><span class="lbl">Cup</span><span class="v num" id="cupnow">—</span></div>
+        <div class="fact"><span class="lbl">Joystick menu</span><span class="v text" id="menunow">—</span></div>
+        <div class="fact"><span class="lbl">Leaves SAFE by</span><span class="v text">Operator acknowledge</span></div>
+      </div>
+      <div class="rowbtns" id="livebtns" style="margin-top:14px" hidden>
+        <button class="btn" type="button" id="ackbtn" data-cmd="ack" data-need="1" data-label="Acknowledge">Acknowledge and leave SAFE</button>
+        <button class="btn quiet-danger" type="button" id="stopbtn" data-cmd="stop" data-need="1" data-label="Stop">Stop pump</button>
+      </div>
+    </div>
+
+    <div class="tiles">
+      <div class="tile" id="tile0"><span class="lbl">Coffee reservoir</span><div class="big" id="lv0">—</div>
+        <div class="gauge" id="g0"><i></i></div><div class="sub" id="sub0">—</div></div>
+      <div class="tile" id="tile1"><span class="lbl">Milk reservoir</span><div class="big" id="lv1">—</div>
+        <div class="gauge" id="g1"><i></i></div><div class="sub" id="sub1">—</div></div>
+      <div class="tile" id="tile2"><span class="lbl">Cream reservoir</span><div class="big" id="lv2">—</div>
+        <div class="gauge" id="g2"><i></i></div><div class="sub" id="sub2">—</div></div>
+      <div class="tile" id="tile3"><span class="lbl">Cup</span><div class="big" id="lv3">—</div>
+        <div class="gauge" id="g3"><i></i></div><div class="sub" id="sub3">—</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Nodes</h2><span class="lbl">lost after 3 s without a heartbeat</span></div>
+      <div class="tablewrap" id="nodewrap"><p class="empty">Loading…</p></div>
+      <p class="hint">Every node is a Wi-Fi access point with the same name and hosts this page at
+        <span class="mono">http://barista.io</span>. When the node your device is joined to goes off, it hops to another one and the page carries on.</p>
+    </div>
+
+    <div class="split">
+      <div class="card">
+        <div class="card-head"><h2>Event log</h2><span class="lbl" id="loglbl">newest first</span></div>
+        <ul class="feed" id="feed"><li><time>—</time><span>Waiting for the first reading…</span></li></ul>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Mesh links</h2><span class="lbl" id="topolbl">—</span></div>
+        <ul class="paths" id="paths"><li class="muted">Waiting for the first reading…</li></ul>
+        <p class="hint">Each line is the path a message takes from the node serving this page. Direct means
+          ESP-NOW heard it first-hand; multi-hop means the third node relayed it.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================ TEST ============================ -->
+  <section class="page" id="page-test" hidden>
+    <div class="card">
+      <div class="card-head"><h2>Pour</h2><span class="lbl">pumps and relays</span></div>
+      <div class="assign first">
+        <label><span class="lbl">Ingredient</span>
+          <select id="pouring" aria-label="Ingredient">
+            <option value="0">Coffee</option><option value="1">Milk</option><option value="2">Cream</option>
+          </select></label>
+        <label><span class="lbl">Amount (mL)</span>
+          <input id="pourml" type="number" min="10" max="300" step="10" value="30" inputmode="numeric"></label>
+        <button class="btn" type="button" id="pourbtn" data-need="1" style="align-self:flex-end">Pour</button>
+        <button class="btn quiet-danger" type="button" data-cmd="stop" data-need="1" data-label="Stop"
+          style="align-self:flex-end">Stop pump</button>
+      </div>
+      <div class="rowbtns" style="margin-top:12px">
+        <button class="btn ghost" type="button" data-cmd="pour" data-args='{"ing":0,"ml":10}' data-need="1"
+          data-label="Coffee pump check">Coffee pump, 10 mL</button>
+        <button class="btn ghost" type="button" data-cmd="pour" data-args='{"ing":1,"ml":10}' data-need="1"
+          data-label="Milk pump check">Milk pump, 10 mL</button>
+        <button class="btn ghost" type="button" data-cmd="pour" data-args='{"ing":2,"ml":10}' data-need="1"
+          data-label="Cream pump check">Cream pump, 10 mL</button>
+      </div>
+      <p class="hint">A pour from here follows the same rules as the joystick: one pump at a time, none in SAFE,
+        none from a low reservoir, none into a full cup. A refused pour shows up in red and in the event log.</p>
+    </div>
+
+    <div class="split">
+      <div class="card">
+        <div class="card-head"><h2>Safe state</h2><span class="pill push" id="teststate">—</span></div>
+        <div class="rowbtns">
+          <button class="btn quiet-danger" type="button" data-cmd="trip" data-need="1" data-label="Trip SAFE">Trip SAFE</button>
+          <button class="btn" type="button" data-cmd="ack" data-need="1" data-label="Acknowledge">Acknowledge</button>
+        </div>
+        <p class="hint">Trip SAFE makes the pump station enter its safe state as if a fault had happened: pumps off,
+          both buzzers on, LED flashing red. Acknowledge clears it once Node 3 (the cup sensor) is reachable.
+          With Node 2 off, the system then runs DEGRADED from this page.</p>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Outputs</h2><span class="lbl">buzzers and LED</span></div>
+        <div class="rowbtns">
+          <button class="btn ghost" type="button" data-cmd="buzz" data-args='{"to":1}' data-need="1"
+            data-label="Node 1 buzzer">Beep Node 1 buzzer</button>
+          <button class="btn ghost" type="button" data-cmd="buzz" data-args='{"to":2}' data-need="2"
+            data-label="Node 2 buzzer">Beep Node 2 buzzer</button>
+          <button class="btn ghost" type="button" data-cmd="led" data-args='{"to":3}' data-need="3"
+            data-label="Node 3 LED">Cycle Node 3 LED</button>
+        </div>
+        <p class="hint">A buzzer beeps for 1 second. The LED shows red, green, then blue, so a swapped wire is
+          easy to spot. A button is greyed out while its node is LOST.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Range</h2><span class="lbl" id="rangelbl">—</span></div>
+      <div class="rowbtns">
+        <button class="btn ghost" type="button" id="splitbtn">Put Node 1 and Node 3 out of range of each other</button>
+      </div>
+      <p class="hint">ESP-NOW reaches every node directly on a bench, so this makes Nodes 1 and 3 ignore what
+        they hear first-hand from each other. Their messages then only arrive relayed by Node 2, and the mesh
+        links card on the Live tab shows the multi-hop path. Press it again to put them back in range.</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Inputs</h2><span class="lbl">live readings</span></div>
+      <div class="facts" id="inputs"></div>
+      <p class="hint">Raw is the ultrasonic sensor's distance to the liquid surface, in mm (0 = no echo). To calibrate,
+        note it at 0 % and at 100 %: on Node 1 put the reservoir at the pump's empty level and at its fill line
+        (<span class="mono">LEVEL_EMPTY_MM</span>, <span class="mono">LEVEL_FULL_MM</span>); on Node 3 note the empty cup
+        (<span class="mono">CUP_EMPTY_MM</span>, full is 76 mm less).</p>
+    </div>
+  </section>
+
+  <!-- =========================== SYSTEM =========================== -->
+  <section class="page" id="page-system" hidden>
+    <div class="card">
+      <div class="card-head"><h2>This page</h2><span class="lbl">polls once a second</span></div>
+      <div class="facts" id="sysgrid"></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h2>Raw status</h2><span class="lbl">/data</span></div>
+      <pre class="log" id="raw">—</pre>
+    </div>
+  </section>
+</div>
+
+<div id="toasts" aria-live="polite"></div>
+
+<script>
+// Mesh Barista simulator: three nodes in the browser, following the firmware's rules
+// (node1_pump_station.ino, node2_control_center.ino, node3_output.ino, barista_mesh.h, barista_web.h).
+// It answers the dashboard's /data, /cmd and /order requests, so the page below is the real one.
+(()=>{
+"use strict";
+if(!location.hash)history.replaceState(null,"","#op");     // open in the operator view by default
+
+const FLOW=20, CUP_ML=200, RES_ML=400, EMPTY_MM=120, FULL_MM=30, CUP_EMPTY=108, CUP_FULL=32;
+const LOST=3000, STALE=1500, LOCK=10, UNLOCK=20, CUPSTOP=90, QMAX=7, GAP=400, LOGN=16;
+const DR=[{n:"Black coffee",ml:[60,0,0]},{n:"Latte",ml:[30,45,0]},{n:"Coffee & cream",ml:[50,0,15]},{n:"Glass of milk",ml:[0,60,0]}];
+const IN=["coffee","milk","cream"], ZN={1:"pump station",2:"control",3:"output"};
+const COL=["#6b3f1f","#efe8da","#e2c28c"];
+const T=()=>performance.now();
+
+const W={res:[300,260,170],cup:0,layers:[]};   // the physical world: mL in each reservoir and in the cup
+let phone=2, phoneGone=0;                      // the node whose Wi-Fi your phone is on
+const N={};
+function boot(id){
+  const n=N[id]={id,on:true,boot:T(),seq:0,deaf:[0,0,0,0],log:[],store:{},seen:{},alive:{},sent:0,relayed:0,
+    queue:null,beat:0,buzz:0,led:0};
+  if(id===1)n.p={state:"SAFE",why:"boot",lock:[0,0,0],pumping:-1,pourStart:0,pourMs:0,cupPct:0,q:[],cur:null,
+    step:-1,nextAt:0,nextId:1,keys:[],lastRead:0};
+  if(id===2)n.p={sys:"",zone:"",sel:0,ml:60};
+  return n;
+}
+const up=id=>Math.round(T()-N[id].boot);
+const hear=(a,b)=>N[a].on&&N[b].on&&!N[a].deaf[b];
+const third=(a,b)=>6-a-b;
+function route(src,dst){
+  if(hear(dst,src))return {d:1,v:0};
+  const c=third(src,dst);
+  return hear(c,src)&&hear(dst,c)?{d:0,v:c}:null;
+}
+function broadcast(src,msg){
+  if(!N[src].on)return;
+  N[src].sent++;
+  for(const c of [1,2,3])if(c!==src&&hear(c,src))N[c].relayed++;   // every listener rebroadcasts once
+  for(const dst of [1,2,3]){
+    if(dst===src)continue;
+    const r=route(src,dst);
+    if(r)receive(dst,src,JSON.parse(JSON.stringify(msg)));
+  }
+}
+function push(n,m){N[n].log.push({t:up(n),m});if(N[n].log.length>LOGN)N[n].log.shift();}
+function logEvent(n,m){push(n,"Node "+n+": "+m);broadcast(n,{node:n,seq:N[n].seq++,evt:m});}
+
+function receive(dst,src,msg){
+  const D=N[dst];
+  D.seen[src]=T();
+  checkPeers(dst);
+  if(msg.evt!=null)push(dst,"Node "+src+": "+msg.evt);
+  if(msg.state!=null)D.store[src]={s:msg,t:T()};
+  if(msg.queue!==undefined)D.queue=msg;
+  if(dst===1&&src===3&&msg.cup!=null)D.p.cupPct=msg.cup;
+  if(msg.cmd){
+    if(msg.cmd==="order"){if(dst===1)handleOrder(msg);}
+    else nodeCmd(dst,msg);
+  }
+}
+
+/* ---------- status messages ---------- */
+const pct=i=>Math.max(0,Math.min(100,Math.round(W.res[i]/RES_ML*100)));
+const cupPct=()=>Math.max(0,Math.min(100,Math.round(W.cup/CUP_ML*100)));
+function aliveList(n){return [1,2,3].filter(k=>k!==n&&N[n].alive[k]);}
+function status(n){
+  const s={node:n,zone:ZN[n],seq:N[n].seq++,up:up(n)};
+  if(n===1){const p=N[1].p;
+    s.lvl=[0,1,2].map(pct);s.raw=s.lvl.map(v=>Math.round(EMPTY_MM-v/100*(EMPTY_MM-FULL_MM)));
+    s.lock=p.lock.slice();s.pump=p.pumping+1;s.state=p.state;if(p.state==="SAFE")s.why=p.why;}
+  if(n===2){const p=N[2].p,j=()=>1900+Math.round(Math.random()*12-6);
+    s.joy=[j(),j()+5];s.sel=p.sel;s.ml=p.ml;s.state=p.sys||"SAFE";}
+  if(n===3){const c=cupPct();s.cup=c;s.raw=Math.round(CUP_EMPTY-c/100*(CUP_EMPTY-CUP_FULL));
+    const k=N[3].store[1];s.state=k?k.s.state:"SAFE";}
+  s.alive=aliveList(n);s.ip="192.168.4.1";
+  return s;
+}
+function sendStatus(n){if(!N[n].on)return;const s=status(n);N[n].store[n]={s,t:T()};broadcast(n,s);}
+
+/* ---------- peers (all nodes) ---------- */
+function checkPeers(n){
+  const D=N[n];
+  for(const k of [1,2,3]){
+    if(k===n)continue;
+    const a=!!D.seen[k]&&T()-D.seen[k]<LOST;
+    if(a===!!D.alive[k])continue;
+    D.alive[k]=a;
+    logEvent(n,"Node "+k+" ("+ZN[k]+") "+(a?"ALIVE":"LOST"));
+    if(n===1&&!a&&k!==1)enterSafe("lost Node "+k+" ("+ZN[k]+")");
+  }
+}
+
+/* ---------- Node 1: pump station ---------- */
+const P1=()=>N[1].p;
+function enterSafe(why){
+  const p=P1();
+  if(p.state!=="SAFE"){p.state="SAFE";p.why=why;logEvent(1,"-> SAFE: "+why);}
+  if(p.pumping>=0)stopPump("SAFE");else sendStatus(1);
+}
+function updateState(){
+  const p=P1();if(p.state==="SAFE")return;
+  const s=(p.lock.some(Boolean)||!N[1].alive[2])?"DEGRADED":"NORMAL";
+  if(s!==p.state){p.state=s;logEvent(1,"-> "+s);sendStatus(1);}
+}
+function sendQueue(){
+  const p=P1(),m={node:1,seq:N[1].seq++,queue:p.q.map(o=>[o.id,o.name,o.d])};
+  if(p.cur)m.cur=[p.cur.id,p.cur.name,p.cur.d,p.step];
+  N[1].queue=m;broadcast(1,m);
+}
+function finishOrder(msg){const p=P1();p.cur=null;p.step=-1;p.nextAt=0;logEvent(1,msg);sendQueue();sendStatus(1);}
+function stopPump(why){
+  const p=P1();if(p.pumping<0)return;
+  const name=IN[p.pumping];p.pumping=-1;
+  logEvent(1,name+" pump OFF - "+why);
+  if(p.cur){if(why==="pour done")p.nextAt=T()+GAP;else finishOrder("order #"+p.cur.id+" stopped: "+why);}
+  sendStatus(1);
+}
+function startPump(i,ml){
+  const p=P1();p.pumping=i;p.pourStart=T();p.pourMs=Math.round(ml/FLOW*1000);
+  logEvent(1,IN[i]+" pump ON - "+Math.round(ml)+" mL = "+p.pourMs+" ms");sendStatus(1);
+}
+function advanceOrder(){
+  const p=P1(),ml=DR[p.cur.d].ml;let s=p.step+1;
+  while(s<3&&!ml[s])s++;
+  const tag="order #"+p.cur.id;
+  if(s>=3){finishOrder(tag+" ready: "+p.cur.name+"'s "+DR[p.cur.d].n);return;}
+  if(p.state==="SAFE"){finishOrder(tag+" stopped: SAFE");return;}
+  if(p.lock[s]){finishOrder(tag+" stopped: "+IN[s]+" reservoir low");return;}
+  if(p.cupPct>=CUPSTOP){finishOrder(tag+" stopped: cup full");return;}
+  p.step=s;sendQueue();startPump(s,ml[s]);
+}
+function readLevels(){
+  const p=P1();
+  for(let i=0;i<3;i++){
+    const v=pct(i);
+    if(!p.lock[i]&&v<LOCK){p.lock[i]=1;logEvent(1,IN[i]+" reservoir low ("+v+"%) - pump locked");if(p.pumping===i)stopPump("dry-run protection");}
+    else if(p.lock[i]&&v>UNLOCK){p.lock[i]=0;logEvent(1,IN[i]+" reservoir refilled ("+v+"%) - unlocked");}
+  }
+  updateState();
+}
+function updatePour(){
+  const p=P1();
+  if(p.pumping>=0){
+    if(p.cupPct>=CUPSTOP)stopPump("cup full (Node 3)");
+    else if(!N[1].seen[3]||T()-N[1].seen[3]>STALE)stopPump("no cup reading from Node 3");
+    else if(T()-p.pourStart>=p.pourMs)stopPump("pour done");
+  }else if(p.cur&&p.nextAt&&T()>=p.nextAt){p.nextAt=0;advanceOrder();}
+}
+function handlePour(i,ml){
+  const p=P1();
+  if(!(i>=0&&i<=2)||!(ml>0)||ml>300)return logEvent(1,"pour refused: bad request");
+  if(p.state==="SAFE")return logEvent(1,"pour refused: SAFE ("+p.why+")");
+  if(p.cur)return logEvent(1,"pour refused: an order is pouring");
+  if(p.lock[i])return logEvent(1,"pour refused: "+IN[i]+" reservoir low");
+  if(p.pumping>=0)return logEvent(1,"pour refused: already pouring");
+  if(p.cupPct>=CUPSTOP)return logEvent(1,"pour refused: cup full");
+  startPump(i,ml);
+}
+function handleAck(){
+  const p=P1();if(p.state!=="SAFE")return;
+  if(!N[1].alive[3])return logEvent(1,"ACK rejected: Node 3 still LOST (no cup reading)");
+  p.state="NORMAL";
+  logEvent(1,N[1].alive[2]?"ACK accepted - leaving SAFE":"ACK accepted - running without Node 2");
+  updateState();sendStatus(1);
+}
+function handleOrder(m){
+  const p=P1(),key=String(m.k||"");if(!key||p.keys.includes(key))return;
+  p.keys.push(key);if(p.keys.length>16)p.keys.shift();
+  const name=String(m.n||"").replace(/[^\x20-\x7E]|["\\]/g,"").replace(/^ +/,"").slice(0,10), d=Number(m.d);
+  if(!name||!(d>=0&&d<DR.length))return logEvent(1,"order refused: bad request");
+  if(p.q.length>=QMAX)return logEvent(1,"order refused: the queue is full ("+QMAX+" waiting)");
+  const o={id:p.nextId++,name,d};p.q.push(o);
+  logEvent(1,"order #"+o.id+": "+o.name+" - "+DR[d].n);sendQueue();
+}
+function handleNext(id){
+  const p=P1();
+  if(p.cur)return logEvent(1,"next order refused: an order is pouring");
+  if(!p.q.length)return logEvent(1,"next order refused: the queue is empty");
+  if(p.q[0].id!==id)return logEvent(1,"next order refused: the queue changed, try again");
+  if(p.state==="SAFE")return logEvent(1,"next order refused: SAFE ("+p.why+")");
+  if(p.pumping>=0)return logEvent(1,"next order refused: already pouring");
+  if(p.cupPct>=CUPSTOP)return logEvent(1,"next order refused: cup full");
+  p.cur=p.q.shift();p.step=-1;
+  logEvent(1,"order #"+p.cur.id+" pouring: "+p.cur.name+" - "+DR[p.cur.d].n);
+  sendQueue();advanceOrder();
+}
+function handleDrop(id){
+  const p=P1(),i=p.q.findIndex(o=>o.id===id);if(i<0)return;
+  logEvent(1,"order #"+id+" removed: "+p.q[i].name);p.q.splice(i,1);sendQueue();
+}
+
+/* ---------- commands, on whichever node hears them ---------- */
+function nodeCmd(n,m){
+  const c=m.cmd,to=Number(m.to)||0,ing=Number(m.ing),ml=Number(m.ml);
+  if(c==="deaf"&&to===n&&ing>=1&&ing<=3){N[n].deaf[ing]^=1;
+    logEvent(n,"Node "+ing+(N[n].deaf[ing]?" treated as out of range":" back in range"));return;}
+  if(c==="buzz"&&to===n){N[n].buzz=T()+1000;return;}
+  if(c==="led"&&to===n){N[n].led=T()+2100;return;}
+  if(n!==1)return;
+  if(c==="pour")handlePour(ing,ml);
+  else if(c==="ack")handleAck();
+  else if(c==="stop"){if(P1().pumping>=0)stopPump("stopped from the dashboard");
+    else if(P1().cur)finishOrder("order #"+P1().cur.id+" stopped from the dashboard");}
+  else if(c==="trip")enterSafe("tripped from the dashboard");
+  else if(c==="next")handleNext(ing);
+  else if(c==="drop")handleDrop(ing);
+}
+function cmdFrom(n,c,args){
+  if(!N[n].on)return false;
+  const m=Object.assign({node:n,seq:N[n].seq++,cmd:c,to:0,ing:0,ml:0},args);
+  broadcast(n,m);nodeCmd(n,m);return true;
+}
+function orderFrom(n,name,d){
+  if(!N[n].on)return false;
+  const m={node:n,seq:N[n].seq++,cmd:"order",n:name,d,k:Math.floor(Math.random()*0xffffff).toString(16).padStart(6,"0")};
+  broadcast(n,m);if(n===1)handleOrder(m);return true;
+}
+
+/* ---------- Node 2: joystick and system state ---------- */
+function evalSystem(){
+  const D=N[2],p=D.p,k=D.store[1],st=k?k.s.state:"",why=k?k.s.why:"";
+  let s,z;
+  if(!D.alive[1]){s="SAFE";z=D.seen[1]?"pump station (Node 1) LOST":"waiting for Node 1";}
+  else if(!D.alive[3]){s="SAFE";z=D.seen[3]?"output (Node 3) LOST":"waiting for Node 3";}
+  else if(st==="SAFE"){s="SAFE";z="pump station: "+why;}
+  else if(st==="DEGRADED"){s="DEGRADED";z="pump station: reservoir low";}
+  else{s="NORMAL";z="-";}
+  if(s===p.sys&&z===p.zone)return;
+  p.sys=s;p.zone=z;logEvent(2,"SYSTEM "+s+"  zone: "+z);
+}
+function joyClick(){
+  const D=N[2];if(!D.on)return;
+  if(!D.alive[1])return logEvent(2,"click ignored: Node 1 not connected");
+  const st=(D.store[1]||{s:{}}).s.state, Q=D.queue||{queue:[]};
+  if(st==="SAFE"){logEvent(2,"operator ACK sent");cmdFrom2("ack",{});}
+  else if(Q.cur)logEvent(2,"click ignored: an order is pouring");
+  else if(Q.queue.length){const h=Q.queue[0];logEvent(2,"pour next order: #"+h[0]+" "+h[1]);cmdFrom2("next",{ing:h[0]});}
+  else{logEvent(2,"pour requested: "+IN[D.p.sel]+" "+D.p.ml+" mL");cmdFrom2("pour",{ing:D.p.sel,ml:D.p.ml});}
+}
+function cmdFrom2(c,a){const m=Object.assign({node:2,seq:N[2].seq++,cmd:c,to:0,ing:0,ml:0},a);broadcast(2,m);}
+
+/* ---------- power and the clock ---------- */
+function power(id,on){
+  if(on===N[id].on)return;
+  if(!on){N[id].on=false;return;}
+  boot(id);
+  if(id===1)logEvent(1,"boot -> SAFE, waiting for Nodes 2 + 3 and an operator ACK");
+  else logEvent(id,"boot");
+  sendStatus(id);
+}
+let last=T();
+function tick(){
+  const now=T(),dt=(now-last)/1000;last=now;
+  // the pump moves liquid only while Node 1 is powered and holding its relay
+  if(N[1].on&&P1().pumping>=0){
+    const i=P1().pumping,v=Math.min(W.res[i],FLOW*dt);
+    W.res[i]-=v;W.cup=Math.min(CUP_ML*1.15,W.cup+v);
+    const top=W.layers[W.layers.length-1];
+    if(top&&top.i===i)top.ml+=v;else W.layers.push({i,ml:v});
+  }
+  for(const id of [1,2,3]){
+    const D=N[id];if(!D.on)continue;
+    checkPeers(id);
+    const pouring=N[3].store[1]&&N[3].store[1].s.pump;
+    const every=id===3&&pouring?250:1000;
+    if(now-D.beat>=every){D.beat=now;sendStatus(id);}
+    if(id===1){const p=D.p;if(now-p.lastRead>=200){p.lastRead=now;readLevels();}updatePour();}
+    if(id===2)evalSystem();
+  }
+  // your phone roams to another node's access point (same Wi-Fi name) when its node goes off
+  if(!N[phone].on){
+    if(!phoneGone)phoneGone=now;
+    else if(now-phoneGone>2500){const k=[1,2,3].find(k=>N[k].on);if(k){phone=k;phoneGone=0;}}
+  }else phoneGone=0;
+  draw();
+}
+
+/* ---------- the dashboard's endpoints ---------- */
+function data(me){
+  const D=N[me],t=T(),nodes={},links={};
+  for(const k of [1,2,3]){const x=D.store[k];nodes[k]={age:x?Math.round(t-x.t):-1,s:x?x.s:null};}
+  for(const k of [1,2,3]){
+    if(k===me){links[k]={d:0,v:0};continue;}
+    const r=route(k,me);links[k]={d:r&&r.d?1:0,v:r&&r.v?r.v:0};
+  }
+  return {me,now:up(me),nodes,links,deaf:[D.deaf[1],D.deaf[2],D.deaf[3]],
+    radio:{sent:D.sent,relayed:D.relayed,dropped:0,toobig:0},queue:D.queue,log:D.log.slice()};
+}
+const realFetch=window.fetch.bind(window);
+window.fetch=async(url,opt)=>{
+  const m=/^(?:https?:\/\/[^/]+)?\/(data|cmd|order)\b/.exec(String(url));
+  if(!m)return realFetch(url,opt);
+  await new Promise(r=>setTimeout(r,30+Math.random()*50));
+  const me=phone;
+  if(!N[me].on||phoneGone)throw new TypeError("Failed to fetch");
+  const b=new URLSearchParams(opt&&opt.body?opt.body:"");
+  let out="sent",type="text/plain",code=200;
+  if(m[1]==="data"){out=JSON.stringify(data(me));type="application/json";}
+  else if(m[1]==="cmd"){const c=b.get("c")||"";
+    if(c.length<2||c.length>8){out="bad command";code=400;}
+    else cmdFrom(me,c,{to:Number(b.get("to"))||0,ing:Number(b.get("ing"))||0,ml:Number(b.get("ml"))||0});}
+  else{const n=(b.get("n")||"").trim(),k=b.get("k")||"",d=Number(b.get("d"));
+    if(!n||n.length>40||k.length<4||k.length>8||!(d>=0&&d<DR.length)){out="bad order";code=400;}
+    else{const msg={node:me,seq:N[me].seq++,cmd:"order",n:n.slice(0,10),d,k};broadcast(me,msg);if(me===1)handleOrder(msg);}}
+  return new Response(out,{status:code,headers:{"Content-Type":type}});
+};
+
+/* ---------- the drawing ---------- */
+const svg=document.getElementById("simSvg"), NS="http://www.w3.org/2000/svg";
+const RX=[70,170,270], RY=40, RH=120;                          // reservoirs
+const CX=500, CUPY=150, CUPH=96, HEADY=88;                     // head and cup
+const NB={1:[40,282],2:[250,282],3:[460,282]};                // node boards (x, y), 140 x 52
+svg.innerHTML=`
+<defs>${[0,1,2].map(i=>`<clipPath id="rc${i}"><path d="M${RX[i]-34} ${RY} L${RX[i]+34} ${RY} L${RX[i]+26} ${RY+RH} L${RX[i]-26} ${RY+RH}Z"/></clipPath>`).join("")}
+<clipPath id="cc"><path d="M${CX-38} ${CUPY} L${CX+38} ${CUPY} L${CX+27} ${CUPY+CUPH} L${CX-27} ${CUPY+CUPH}Z"/></clipPath></defs>
+<g id="links"></g>
+${[0,1,2].map(i=>`<path id="tube${i}" d="M${RX[i]+8} ${RY-6} C${RX[i]+8} 14, ${CX-30+i*30} 10, ${CX-24+i*24} ${HEADY}" fill="none" stroke="var(--line)" stroke-width="4" stroke-linecap="round"/>`).join("")}
+${[0,1,2].map(i=>`<g clip-path="url(#rc${i})"><rect x="${RX[i]-40}" y="${RY}" width="80" height="${RH}" fill="var(--surface)"/><rect id="liq${i}" x="${RX[i]-40}" y="${RY+RH}" width="80" height="0" fill="${COL[i]}"/></g>
+<path d="M${RX[i]-34} ${RY} L${RX[i]+34} ${RY} L${RX[i]+26} ${RY+RH} L${RX[i]-26} ${RY+RH}Z" fill="none" stroke="var(--muted)" stroke-width="1.5"/>
+<line x1="${RX[i]-30}" y1="${RY+RH*0.9}" x2="${RX[i]+30}" y2="${RY+RH*0.9}" stroke="var(--crit)" stroke-dasharray="3 3" stroke-width="1"/>
+<rect id="pump${i}" x="${RX[i]-9}" y="${RY+RH-16}" width="18" height="12" rx="3" fill="var(--muted)"/>
+<text x="${RX[i]}" y="${RY+RH+18}" text-anchor="middle" class="t-s" id="rl${i}">—</text>`).join("")}
+<rect x="${CX-62}" y="${HEADY-22}" width="124" height="30" rx="6" fill="var(--surface)" stroke="var(--muted)"/>
+<text x="${CX}" y="${HEADY-3}" text-anchor="middle" class="t-m">head · cup sensor</text>
+<path id="drip" d="M${CX} ${HEADY+8} L${CX} ${CUPY+CUPH-6}" stroke="transparent" stroke-width="5" stroke-linecap="round" class="sim-flow"/>
+<g clip-path="url(#cc)"><rect x="${CX-40}" y="${CUPY}" width="80" height="${CUPH}" fill="var(--surface)"/><g id="cupliq"></g></g>
+<path d="M${CX-38} ${CUPY} L${CX+38} ${CUPY} L${CX+27} ${CUPY+CUPH} L${CX-27} ${CUPY+CUPH}Z" fill="none" stroke="var(--muted)" stroke-width="1.5"/>
+<line x1="${CX-40}" y1="${CUPY+CUPH*0.1}" x2="${CX+40}" y2="${CUPY+CUPH*0.1}" stroke="var(--crit)" stroke-dasharray="3 3"/>
+<text x="${CX+46}" y="${CUPY+CUPH*0.1+4}" class="t-m">90 % stop</text>
+<text x="${CX}" y="${CUPY+CUPH+18}" text-anchor="middle" class="t-s" id="cupl">—</text>
+${[1,2,3].map(n=>`<g id="nb${n}"><rect x="${NB[n][0]}" y="${NB[n][1]}" width="140" height="52" rx="8" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5" id="nbr${n}"/>
+<circle cx="${NB[n][0]+14}" cy="${NB[n][1]+15}" r="5" id="nled${n}" fill="var(--muted)"/>
+<text x="${NB[n][0]+26}" y="${NB[n][1]+19}" class="t-s">Node ${n} · ${["","pumps","control","output"][n]}</text>
+<text x="${NB[n][0]+12}" y="${NB[n][1]+40}" class="t-n" id="nt${n}">—</text></g>`).join("")}`;
+const $s=id=>document.getElementById(id);
+function linkDraw(){
+  const g=$s("links");let h="";
+  for(const [a,b] of [[1,2],[2,3],[1,3]]){
+    const A=NB[a],B=NB[b],ax=A[0]+70,bx=B[0]+70,y=A[1];
+    const both=N[a].on&&N[b].on, ok=hear(a,b)&&hear(b,a);
+    if(!both)continue;
+    const path=a===1&&b===3?`M${ax} ${y} Q${(ax+bx)/2} ${y-58} ${bx} ${y}`:`M${ax+(a<b?60:-60)} ${y+26} L${bx-(a<b?70:-70)} ${y+26}`;
+    h+=`<path d="${path}" fill="none" stroke="${ok?"var(--ok)":"var(--muted)"}" stroke-width="${ok?2.5:1.5}" stroke-dasharray="${ok?"":"4 5"}" opacity="${ok?0.85:0.6}"/>`;
+    if(!ok&&a===1&&b===3)h+=`<text x="${(ax+bx)/2}" y="${y-34}" text-anchor="middle" class="t-m">out of range: relayed by Node 2</text>`;
+  }
+  g.innerHTML=h;
+}
+function draw(){
+  const p=N[1].on?P1():null;
+  for(let i=0;i<3;i++){
+    const f=Math.min(1,W.res[i]/RES_ML),h=f*RH;
+    $s("liq"+i).setAttribute("y",RY+RH-h);$s("liq"+i).setAttribute("height",h);
+    const on=p&&p.pumping===i, lk=p&&p.lock[i];
+    $s("pump"+i).setAttribute("fill",on?"var(--ok)":lk?"var(--crit)":"var(--muted)");
+    const t=$s("tube"+i);t.setAttribute("stroke",on?COL[i]:"var(--line)");t.classList.toggle("sim-flow",!!on);
+    t.setAttribute("stroke-width",on?5:4);
+    $s("rl"+i).textContent=IN[i][0].toUpperCase()+IN[i].slice(1)+" "+pct(i)+"%"+(lk?" · locked":"");
+  }
+  const d=$s("drip"),pi=p&&p.pumping>=0?p.pumping:-1;
+  d.setAttribute("stroke",pi>=0?COL[pi]:"transparent");
+  let y=CUPY+CUPH,html="";
+  for(const L of W.layers){const hh=L.ml/CUP_ML*CUPH;y-=hh;html+=`<rect x="${CX-40}" y="${y}" width="80" height="${hh+0.5}" fill="${COL[L.i]}"/>`;}
+  $s("cupliq").innerHTML=html;
+  $s("cupl").textContent="Cup "+cupPct()+"%";
+  const now=T();
+  for(const n of [1,2,3]){
+    const D=N[n],led=$s("nled"+n),txt=$s("nt"+n);
+    $s("nb"+n).setAttribute("opacity",D.on?1:0.45);
+    if(!D.on){led.setAttribute("fill","var(--line)");txt.textContent="off";continue;}
+    let col="var(--ok)",t="";
+    if(n===1){t=p.state+(p.pumping>=0?" · "+IN[p.pumping]:"");col=p.state==="SAFE"?"var(--crit)":p.state==="DEGRADED"?"var(--warn)":"var(--ok)";}
+    if(n===2){t=(D.p.sys||"…")+(phone===2?" · your Wi-Fi":"");col=D.p.sys==="SAFE"?"var(--crit)":D.p.sys==="DEGRADED"?"var(--warn)":"var(--ok)";}
+    if(n===3){const k=D.store[1],st=k?k.s.state:"SAFE",pu=k?k.s.pump:0;
+      col=now<D.led?["#e5484d","#30a46c","#3e63dd"][Math.max(0,Math.min(2,2-Math.floor((D.led-now-1)/700)))]
+        :st==="SAFE"||!D.alive[1]?((now/300|0)%2?"#e5484d":"var(--line)"):pu?COL[pu-1]:"#30a46c";
+      t="cup "+cupPct()+"%"+(phone===3?" · your Wi-Fi":"");}
+    if(n===1&&phone===1)t+=" · your Wi-Fi";
+    const alarm=(n===1&&p.state==="SAFE"&&p.why!=="boot")||(n===2&&D.p.sys==="SAFE"&&N[2].p.zone.indexOf("waiting")<0&&N[2].p.zone.indexOf("boot")<0);
+    if(now<D.buzz||alarm)t+=" · beep";
+    led.setAttribute("fill",col);txt.textContent=t;
+  }
+  linkDraw();
+  // control states
+  for(const n of [1,2,3]){const b=$s("pw"+n);b.className="btn ghost small "+(N[n].on?"sim-on":"sim-off");
+    b.textContent="Node "+n+(N[n].on?" on":" off");b.setAttribute("aria-pressed",String(N[n].on));
+    const w=$s("ph"+n);w.classList.toggle("sim-sel",phone===n);w.disabled=!N[n].on;}
+  const split=N[1].deaf[3]&&N[3].deaf[1];$s("bSplit").classList.toggle("sim-sel",!!split);
+  $s("bSplit").textContent=split?"Put Nodes 1 and 3 back in range":"Nodes 1 and 3 out of range";
+}
+
+/* ---------- bench controls ---------- */
+const gp=$s("gPow"),gw=$s("gPhone");
+for(const n of [1,2,3]){
+  const b=document.createElement("button");b.type="button";b.id="pw"+n;b.onclick=()=>power(n,!N[n].on);gp.append(b);
+  const w=document.createElement("button");w.type="button";w.id="ph"+n;w.className="btn ghost small";w.textContent="Node "+n;
+  w.onclick=()=>{if(N[n].on){phone=n;phoneGone=0;}};gw.append(w);
+}
+function setSplit(on){for(const [a,b] of [[1,3],[3,1]])N[a].deaf[b]=on?1:0;
+  logEvent(1,"Node 3"+(on?" treated as out of range":" back in range"));logEvent(3,"Node 1"+(on?" treated as out of range":" back in range"));}
+$s("bSplit").onclick=()=>setSplit(!(N[1].deaf[3]&&N[3].deaf[1]));
+$s("bJoy").onclick=joyClick;
+const GUESTS=[["Ana",1],["Sam",0],["Lee",2]];
+function guests(){GUESTS.forEach(([n,d],i)=>setTimeout(()=>orderFrom([2,3,2][i],n,d),i*450));}
+$s("bGuests").onclick=guests;
+$s("bServe").onclick=()=>{W.cup=0;W.layers=[];};
+$s("bDrain").onclick=()=>{W.res[1]=Math.min(W.res[1],RES_ML*0.08);};
+$s("bFill").onclick=()=>{W.res=[RES_ML*0.9,RES_ML*0.9,RES_ML*0.9];};
+$s("simOp").onclick=()=>{if(location.hash!=="#op"){location.hash="op";location.reload();}};
+$s("simGuest").onclick=()=>{if(location.hash==="#op"){location.hash="guest";location.reload();}};
+$s(location.hash==="#op"?"simOp":"simGuest").classList.add("sim-sel");
+
+/* ---------- guided demo ---------- */
+const later=(ms,f)=>setTimeout(f,ms);
+const TOUR=[
+ ["Every node boots into SAFE","All pumps start off. Node 1 waits for Nodes 2 and 3 and an operator acknowledge, because a half-poured cup is an unknown state. Watch the state strip below turn green.","Click the joystick (acknowledge)",()=>joyClick()],
+ ["Guests order from their phones","Anyone on the Wi-Fi orders on the Order tab. The order goes to whichever node the phone is on, over the mesh to Node 1, which keeps the queue (up to 7).","Send 3 guest orders",()=>guests()],
+ ["Pour the next order","A joystick click pours the order at the head of the queue. A latte runs the coffee pump, then the milk pump, with a short gap between.","Click the joystick (pour next)",()=>joyClick()],
+ ["Pull Node 3 in the middle of a pour","With no cup reading for 1.5 s Node 1 stops the pump on its own. At 3 s it marks Node 3 LOST and goes SAFE, buzzer on.","Pour, then unplug Node 3",()=>{if(!(N[3].store[1]&&N[3].store[1].s.pump))joyClick();later(1200,()=>power(3,false));}],
+ ["Bring Node 3 back and acknowledge","SAFE never clears by itself. Once Node 3 is heard again, the operator's acknowledge lets pours resume.","Power Node 3, then acknowledge",()=>{power(3,true);later(2500,joyClick);}],
+ ["Split the radio","Nodes 1 and 3 stop hearing each other. Every message between them now arrives relayed by Node 2, and nothing goes SAFE. Your phone moves to Node 1's Wi-Fi, so the Mesh links card shows Node 1 › Node 2 › Node 3.","Out of range, phone on Node 1",()=>{setSplit(true);phone=1;phoneGone=0;}],
+ ["Lose the gateway","Back in range, then Node 2 goes off. Its Wi-Fi disappears, the phone joins another node with the same name, and the page carries on. Node 1 goes SAFE.","Range back, unplug Node 2",()=>{if(N[1].deaf[3])setSplit(false);if(N[2].on){phone=2;phoneGone=0;}power(2,false);}],
+ ["Run DEGRADED without Node 2","The dashboard on any node can acknowledge. Without the joystick node the system runs DEGRADED, and every safety rule still applies.","Acknowledge from the dashboard",()=>{cmdFrom(phone,"ack",{});}],
+ ["Overflow stop","Node 2 is back. The cup is topped up to 82 %, and a 60 mL coffee pour starts: Node 1 stops it at 90 % on Node 3's reading.","Power Node 2, fill, pour",()=>{power(2,true);W.cup=CUP_ML*0.82;W.layers=[{i:0,ml:W.cup}];later(3200,()=>cmdFrom(phone,"ack",{}));later(4200,()=>cmdFrom(phone,"pour",{ing:0,ml:60}));}],
+ ["Dry-run lock","The milk reservoir drops below 10 %: its pump locks and the system shows DEGRADED. A milk pour is refused until it is refilled above 20 %.","Serve the cup, drain milk, try milk",()=>{W.cup=0;W.layers=[];W.res[1]=RES_ML*0.08;later(800,()=>cmdFrom(phone,"pour",{ing:1,ml:30}));}],
+];
+let ti=0;
+function tour(){const [h,p,a]=TOUR[ti];$s("tTitle").textContent=h;$s("tText").textContent=p;$s("tDo").textContent=a;
+  $s("tStep").textContent=(ti+1)+" / "+TOUR.length;$s("tPrev").disabled=ti===0;$s("tNext").disabled=ti===TOUR.length-1;}
+$s("tDo").onclick=()=>TOUR[ti][3]();
+$s("tNext").onclick=()=>{ti=Math.min(TOUR.length-1,ti+1);tour();};
+$s("tPrev").onclick=()=>{ti=Math.max(0,ti-1);tour();};
+document.addEventListener("keydown",e=>{if(e.target.closest("input,select,textarea"))return;
+  if(e.key==="ArrowRight"){$s("tNext").click();}else if(e.key==="ArrowLeft"){$s("tPrev").click();}});
+
+/* ---------- start: the three boards power up a moment apart ---------- */
+for(const id of [1,2,3]){boot(id);N[id].on=false;}
+power(2,true);setTimeout(()=>power(3,true),300);setTimeout(()=>power(1,true),600);
+tour();draw();
+setInterval(tick,100);
+})();
+
+</script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), el=(t,c,x)=>{const n=document.createElement(t);if(c)n.className=c;
+  if(x!==undefined)n.textContent=x;return n;};
+const POLL=1000, LOST_MS=5000, TIMEOUT=1500;
+const ZONES={1:"pump station",2:"control",3:"output"}, ING=["coffee","milk","cream"];
+// The menu: the same drinks, in the same order, as DRINK_NAME / DRINK_ML in barista_web.h.
+const DRINKS=[{n:"Black coffee",ml:[60,0,0]},{n:"Latte",ml:[30,45,0]},{n:"Coffee & cream",ml:[50,0,15]},{n:"Glass of milk",ml:[0,60,0]}];
+// Operator view (http://barista.io/#op): the Test and System tabs, Acknowledge, and the queue's Pour next
+// and Remove buttons. The Wi-Fi is open to the audience, so everyone else sees only Order and Live.
+// This hides the controls; it is not security (the node still accepts the commands).
+const OP=location.hash==="#op";
+let data=null, demo=false, firstTry=true, misses=0, busy=false;
+let epoch=0, epochNode=0, lastT=-1, firstMe=0;   // epoch: this browser's clock time at the serving node's boot
+// Addresses to read from. "" is the node that served this page; the others are learned from the
+// status messages and tried when it stops answering (your device hops to another node's Wi-Fi).
+let bases=[""], bi=0;
+const demoStart=Date.now();
+
+/* ---------- preferences (best effort, this browser only) ---------- */
+const store={get(k,d){try{return localStorage.getItem(k)??d}catch(e){return d}},
+             set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let theme=store.get("meshbarista.theme","");
+if(theme) document.documentElement.setAttribute("data-theme",theme);
+$("#theme").onclick=()=>{const dark=document.documentElement.getAttribute("data-theme")==="dark"
+  || (!document.documentElement.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme:dark)").matches);
+  theme=dark?"light":"dark";document.documentElement.setAttribute("data-theme",theme);store.set("meshbarista.theme",theme);};
+
+/* ---------- helpers ---------- */
+const clock=d=>d.toTimeString().slice(0,8);
+const secs=ms=>(ms/1000).toFixed(1)+" s";
+function span(s){s=Math.max(0,Math.round(s));
+  if(s<60)return s+" s";
+  if(s<3600)return Math.floor(s/60)+" min "+String(s%60).padStart(2,"0")+" s";
+  return Math.floor(s/3600)+" h "+String(Math.floor(s/60)%60).padStart(2,"0")+" min";}
+function toast(msg,kind){const t=el("div","toast"+(kind?" "+kind:""),msg);$("#toasts").append(t);
+  setTimeout(()=>t.remove(),kind==="err"?6500:3000);}
+function fact(label,value,cls){const d=el("div","fact");d.append(el("span","lbl",label));
+  d.append(el("span","v"+(cls?" "+cls:""),value));return d;}
+function pill(text,kind){return el("span","pill"+(kind?" "+kind:""),text);}
+async function request(url,opt){
+  const c=new AbortController(), t=setTimeout(()=>c.abort(),TIMEOUT);
+  try{const r=await fetch(url,Object.assign({cache:"no-store",signal:c.signal},opt));
+    if(!r.ok)throw new Error("HTTP "+r.status);return r;}
+  finally{clearTimeout(t);}
+}
+
+/* ---------- tabs ---------- */
+function showTab(name){
+  if(!$("#page-"+name)||(!OP&&(name==="test"||name==="system")))name=OP?"live":"order";
+  document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.page===name)));
+  document.querySelectorAll(".page").forEach(p=>{p.hidden=p.id!=="page-"+name;});
+  store.set("meshbarista.tab",name);
+}
+document.querySelectorAll(".tab").forEach(t=>{t.onclick=()=>showTab(t.dataset.page);});
+if(!OP)document.querySelectorAll(".optab").forEach(t=>{t.hidden=true;});
+
+/* ---------- polling, with fail-over to the other nodes ---------- */
+async function poll(){
+  if(busy)return;
+  busy=true;
+  try{
+    const d=await(await request(bases[bi]+"/data")).json();
+    if(demo){demo=false;$("#demobar").hidden=true;epochNode=0;}
+    firstTry=false;misses=0;use(d);
+  }catch(e){
+    if(firstTry){firstTry=false;demo=true;$("#demobar").hidden=false;}
+    if(demo)use(demoData());
+    else{misses++;if(misses>=2&&bases.length>1)bi=(bi+1)%bases.length;mark();}
+  }finally{busy=false;}
+}
+function use(d){
+  data=d;
+  const e=Date.now()-d.now;
+  if(epochNode!==d.me||Math.abs(e-epoch)>3000){epoch=e;epochNode=d.me;lastT=-1;}  // new node, or it rebooted
+  let newest=lastT;
+  for(const ev of d.log||[]){
+    if(ev.t>lastT&&lastT>=0&&/refused|rejected|ignored/.test(ev.m))toast(ev.m,"err");
+    const ready=ev.t>lastT&&lastT>=0&&/order #\d+ ready: (.+)'s (.+)$/.exec(ev.m);
+    if(ready&&isMe(ready[1])){toast("Your "+ready[2]+" is ready!","ok");try{navigator.vibrate&&navigator.vibrate([200,100,200]);}catch(e){}}
+    if(ev.t>newest)newest=ev.t;
+  }
+  lastT=Math.max(newest,0);
+  if(!demo)for(const n of [1,2,3]){
+    const ip=d.nodes[n]&&d.nodes[n].s&&d.nodes[n].s.ip;
+    if(ip&&ip!=="0.0.0.0"&&ip!==location.hostname&&!bases.includes("http://"+ip))bases.push("http://"+ip);
+  }
+  mark();render();
+}
+function mark(){
+  const up=demo||misses===0;
+  $("#linkdot").className="dot "+(demo?"down":(up?"live":"down"));
+  $("#lostbar").hidden=demo||misses<2;
+  if(data&&!demo&&!firstMe)firstMe=data.me;
+  $("#failbar").hidden=demo||misses>0||!data||data.me===firstMe;
+  if(!data)return;
+  const ip=(data.nodes[data.me].s||{}).ip||"";
+  $("#served").textContent=demo?"Demo":(up?"Node "+data.me+", "+ZONES[data.me]:"No answer");
+  $("#ip").textContent=demo?"":ip;
+  $("#losthead").textContent="No answer from Node "+data.me+".";
+  $("#lostmsg").textContent="Showing the last values it sent, from "+($("#polled").dataset.t||"—")+
+    (bases.length>1?". Trying the other nodes.":". It may be off or out of range.");
+  $("#failhead").textContent="Now reading from Node "+data.me+".";
+  if(up){const t=clock(new Date());$("#polled").textContent="updated "+t;$("#polled").dataset.t=t;}
+}
+
+/* ---------- render ---------- */
+function nodes(d){
+  const N={};
+  for(const n of [1,2,3]){const x=d.nodes[n]||{age:-1};
+    N[n]={age:x.age,seen:x.age>=0,alive:x.age>=0&&x.age<LOST_MS,s:x.s||{},id:x.id};}
+  return N;
+}
+// The same rule the gateway uses: a lost node wins, then the pump station's own state.
+function systemState(N){
+  const s=N[1].s, gone=n=>ZONES[n]+" (Node "+n+") "+(N[n].seen?"LOST":"not seen yet");
+  for(const n of [1,3])if(!N[n].alive)return {state:"SAFE",zone:gone(n)};
+  // Without Node 2 the pump station goes SAFE; after an acknowledge it carries on DEGRADED.
+  if(!N[2].alive)return s.state==="SAFE"?{state:"SAFE",zone:gone(2)}:{state:"DEGRADED",zone:gone(2)+", running without it"};
+  if(s.state==="SAFE")return {state:"SAFE",zone:"pump station: "+(s.why||"safe state")};
+  if(s.state==="DEGRADED")return {state:"DEGRADED",
+    zone:"pump station: "+(ING.filter((_,i)=>s.lock&&s.lock[i]).join(", ")||"a")+" reservoir low"};
+  return {state:"NORMAL",zone:""};
+}
+function gauge(i,pct,kind,sub,bad){
+  $("#lv"+i).textContent=pct==null?"—":pct+"%";
+  const g=$("#g"+i);g.className="gauge"+(kind?" "+kind:"");
+  g.firstElementChild.style.width=(pct==null?0:Math.max(0,Math.min(100,pct)))+"%";
+  $("#sub"+i).textContent=sub;$("#tile"+i).classList.toggle("bad",!!bad);
+}
+function render(){
+  const d=data;if(!d)return;
+  const N=nodes(d), s1=N[1].s, s2=N[2].s, s3=N[3].s, sys=systemState(N);
+  const kind=sys.state==="NORMAL"?"ok":sys.state==="DEGRADED"?"warn":"crit";
+
+  /* session strip */
+  $("#state").textContent=sys.state;
+  $("#session").className="session "+(kind==="ok"?"active":kind);
+  const sp=$("#statepill");sp.className="pill "+kind;
+  sp.textContent=sys.zone?"Affected zone: "+sys.zone:"All zones OK";
+  const pump=N[1].alive?(s1.pump||0):0;
+  $("#pumpnow").textContent=!N[1].alive?"Unknown, Node 1 "+(N[1].seen?"LOST":"not seen yet")
+    :pump?ING[pump-1]+" pump running":"All pumps OFF";
+  $("#cupnow").textContent=s3.cup==null?"—":s3.cup+"%";
+  $("#menunow").textContent=s2.sel==null?"—":ING[s2.sel]+", "+s2.ml+" mL";
+  const safe=N[1].alive&&s1.state==="SAFE";
+  // Anyone may stop a pump; only the operator view may acknowledge SAFE.
+  $("#ackbtn").hidden=!safe||!OP;$("#stopbtn").hidden=!pump;$("#livebtns").hidden=(!safe||!OP)&&!pump;
+
+  /* order queue */
+  renderQueue(d,N,safe);
+
+  /* reservoirs and cup */
+  for(let i=0;i<3;i++){
+    const v=s1.lvl?s1.lvl[i]:null, lock=!!(s1.lock&&s1.lock[i]);
+    gauge(i,v,lock?"crit":v!=null&&v<=20?"warn":"",
+      !N[1].seen||v==null?"No reading yet":!N[1].alive?"Last value. Node 1 is LOST."
+      :lock?"Pump locked. Refill above 20%.":pump===i+1?"Pouring now":v<=20?"Getting low":"Pump ready",lock);
+  }
+  const cup=s3.cup==null?null:s3.cup, full=cup!=null&&cup>=90;
+  gauge(3,cup,full?"crit":"",!N[3].seen||cup==null?"No reading yet":!N[3].alive?"Last value. Node 3 is LOST."
+    :full?"Full. Pours are blocked.":"The pump stops at 90%",full);
+
+  /* nodes table */
+  const tb=el("table"), hr=el("tr");
+  for(const h of ["Node","Zone","Link","Last heartbeat","State","Sees","Dashboard address"])hr.append(el("th",null,h));
+  tb.append(hr);
+  for(const n of [1,2,3]){
+    const x=N[n], tr=el("tr"), link=el("td"), addr=el("td","mono nowrap");
+    link.append(pill(x.alive?"ALIVE":x.seen?"LOST":"WAITING",x.alive?"ok":x.seen?"crit":"warn"));
+    if(x.s.ip&&!demo){const a=el("a",null,"http://"+x.s.ip);a.href="http://"+x.s.ip+"/";addr.append(a);}
+    else addr.append(x.s.ip?"http://"+x.s.ip:"—");
+    if(n===d.me)addr.append(" ",pill("this page","cool"));
+    tr.append(el("td","nowrap","Node "+n),el("td",null,ZONES[n]),link,
+      el("td","mono nowrap",x.seen?secs(x.age)+" ago":"never"),
+      el("td",null,x.s.state?x.s.state+(x.alive?"":" (last)"):"—"),
+      el("td","nowrap",x.s.alive&&x.s.alive.length?"Node "+x.s.alive.join(", "):x.seen?"no one":"—"),addr);
+    tb.append(tr);
+  }
+  $("#nodewrap").replaceChildren(tb);
+
+  /* event log, newest first */
+  const ul=$("#feed");ul.textContent="";
+  const log=(d.log||[]).slice().reverse();
+  for(const ev of log){const li=el("li");li.append(el("time",null,clock(new Date(epoch+ev.t))),el("span",null,ev.m));ul.append(li);}
+  if(!log.length){const li=el("li");li.append(el("time",null,"—"),el("span",null,"Nothing logged yet."));ul.append(li);}
+  $("#loglbl").textContent="as seen by Node "+d.me+", newest first";
+
+  /* mesh links, as the serving node hears them */
+  const pl=$("#paths");pl.textContent="";
+  for(const n of [1,2,3]){
+    if(n===d.me)continue;
+    const L=(d.links||{})[n]||{}, li=el("li");
+    li.append(el("b",null,"Node "+n));
+    if(L.d)li.append(el("span","mono","Node "+d.me+" › Node "+n),pill("direct","ok"));
+    else if(L.v)li.append(el("span","mono","Node "+d.me+" › Node "+L.v+" › Node "+n),pill("multi-hop via Node "+L.v,"cool"));
+    else li.append(el("span","muted","nothing heard"),pill("no path","crit"));
+    pl.append(li);
+  }
+  $("#topolbl").textContent="as Node "+d.me+" hears them";
+
+  /* test page */
+  const ts=$("#teststate");ts.className="pill push "+kind;ts.textContent=sys.state;
+  const hops=[1,2,3].filter(n=>n!==d.me&&((d.links||{})[n]||{}).v);
+  $("#rangelbl").textContent=hops.length?"multi-hop to Node "+hops.join(", Node "):"every node is heard directly";
+  document.querySelectorAll("[data-need]").forEach(b=>{const off=!demo&&!N[b.dataset.need].alive;
+    if(b.id==="nextbtn"){if(off)b.disabled=true;}else b.disabled=off;
+    b.title=off?"Node "+b.dataset.need+" is not connected":"";});
+  const raw=s1.raw||[], ig=$("#inputs");ig.textContent="";
+  ig.append(fact("Joystick X",s2.joy?String(s2.joy[0]):"—","num"),fact("Joystick Y",s2.joy?String(s2.joy[1]):"—","num"),
+    fact("Menu selection",s2.sel==null?"—":ING[s2.sel]+", "+s2.ml+" mL","text"));
+  ING.forEach((g,i)=>ig.append(fact(g+" sensor raw",raw[i]==null?"—":raw[i]+" ("+s1.lvl[i]+"%)","num")));
+  ig.append(fact("cup sensor raw",s3.raw==null?"—":s3.raw+" ("+s3.cup+"%)","num"));
+
+  /* system page */
+  const sg=$("#sysgrid");sg.textContent="";
+  const r=d.radio||{};
+  sg.append(fact("Reading from",demo?"Demo data":"Node "+d.me+", "+ZONES[d.me],"text"),
+    fact("Page loaded from",location.host||"a file","text"),
+    fact("Addresses known",String(bases.length)),
+    fact("Messages sent by Node "+d.me,r.sent==null?"—":String(r.sent)),
+    fact("Relayed by Node "+d.me,r.relayed==null?"—":String(r.relayed)),
+    fact("Dropped by Node "+d.me,r.dropped==null?"—":String(r.dropped)+(r.toobig?" ("+r.toobig+" too big)":"")),
+    fact("Node "+d.me+" ignores",(d.deaf||[]).map((x,i)=>x?"Node "+(i+1):"").filter(Boolean).join(", ")||"nobody","text"));
+  for(const n of [1,2,3])sg.append(fact("Node "+n+" uptime",N[n].s.up==null?"—":span(N[n].s.up/1000)+(N[n].alive?"":" (last)")),
+    fact("Node "+n+" messages sent",N[n].s.seq==null?"—":String(N[n].s.seq)));
+  $("#raw").textContent=JSON.stringify(d,null,1);
+}
+
+/* ---------- orders ---------- */
+const myName=()=>store.get("meshbarista.name","");
+const isMe=n=>!!myName()&&n.toLowerCase()===myName().toLowerCase();
+const recipe=ml=>ml.map((v,i)=>v?v+" mL "+ING[i]:"").filter(Boolean).join(" + ");
+let pick=Math.min(DRINKS.length-1,Math.max(0,Number(store.get("meshbarista.drink","0"))||0));
+function buildMenu(){
+  const m=$("#menu");m.textContent="";
+  DRINKS.forEach((x,i)=>{const b=el("button","drink");b.type="button";b.setAttribute("role","radio");
+    b.setAttribute("aria-checked",String(i===pick));b.append(el("b",null,x.n),el("span",null,recipe(x.ml)));
+    b.onclick=()=>{pick=i;store.set("meshbarista.drink",String(i));buildMenu();};m.append(b);});
+}
+function renderQueue(d,N,safe){
+  const Q=d.queue, live=N[1].alive, list=$("#queue");
+  list.textContent="";
+  $("#qlbl").textContent=!Q?(N[1].seen?"Node 1 has not sent the queue yet":"waiting for Node 1")
+    :(Q.queue.length+" waiting")+(live?"":" · last known, Node 1 is LOST");
+  const cur=Q&&Q.cur, np=$("#nowpour");
+  np.hidden=!cur;np.textContent="";
+  if(cur){
+    const dr=DRINKS[cur[2]]||{n:"?",ml:[0,0,0]}, steps=el("span","steps-inline");
+    dr.ml.forEach((v,i)=>{if(v)steps.append(pill(ING[i],i===cur[3]?"ok":i<cur[3]?"":"cool"));});
+    np.append(el("span","lbl","Now pouring"),el("b",null,cur[1]),el("span",null,dr.n),steps);
+    if(isMe(cur[1]))np.append(pill("yours","ok"));
+  }
+  const q=Q?Q.queue:[];
+  q.forEach((e,i)=>{
+    const li=el("li",isMe(e[1])?"mine":null);
+    li.append(el("span","pos",String(i+1)),el("span","who",e[1]),el("span","what",(DRINKS[e[2]]||{n:"?"}).n));
+    if(isMe(e[1]))li.append(pill("you","cool"));
+    if(OP){const b=el("button","btn ghost small","Remove");b.type="button";b.dataset.cmd="drop";
+      b.dataset.args=JSON.stringify({ing:e[0]});b.dataset.need="1";b.dataset.label="Remove "+e[1];li.append(b);}
+    list.append(li);
+  });
+  if(!q.length){const li=el("li","muted",cur?"Nobody else waiting.":"Nobody waiting. Order something!");list.append(li);}
+  // what to tell the person holding this phone
+  const mine=q.findIndex(e=>isMe(e[1]));
+  $("#ordermsg").textContent=cur&&isMe(cur[1])?"Your drink is pouring now."
+    :mine>=0?"You are number "+(mine+1)+" in line."+(mine===0?" You're next!":"")
+    :"Pick a drink and enter your name. The barista pours the orders in turn, and this page tells you when yours is ready.";
+  // operator controls
+  $("#opbtns").hidden=!OP;$("#ophint").hidden=!OP;
+  const nb=$("#nextbtn");
+  nb.dataset.args=JSON.stringify({ing:q.length?q[0][0]:0});
+  nb.textContent=q.length?"Pour next: "+q[0][1]+", "+(DRINKS[q[0][2]]||{n:"?"}).n:"Pour next order";
+  nb.disabled=!q.length||!!cur||safe||!live;
+}
+async function placeOrder(){
+  if(demo){toast("Not connected: this is demo data.","err");return;}
+  const name=$("#oname").value.replace(/[^\x20-\x7E]|["\\]/g,"").trim().slice(0,10);
+  if(!name){toast("Enter your name (letters A to Z) so the barista can call it.","err");$("#oname").focus();return;}
+  const k=Math.floor(Math.random()*0xffffff).toString(16).padStart(6,"0");
+  try{
+    await request(bases[bi]+"/order",{method:"POST",body:new URLSearchParams({n:name,d:pick,k})});
+    store.set("meshbarista.name",name);$("#oname").value=name;
+    toast(DRINKS[pick].n+" for "+name+": ordered","ok");setTimeout(poll,250);
+  }catch(e){toast("No answer from the node, so the order was not sent. Try again.","err");}
+}
+$("#orderbtn").onclick=placeOrder;
+$("#oname").addEventListener("keydown",e=>{if(e.key==="Enter")placeOrder();});
+$("#oname").value=myName();
+buildMenu();
+
+/* ---------- commands ---------- */
+async function send(c,args,label){
+  if(demo){toast("Not connected: this is demo data.","err");return;}
+  try{
+    await request(bases[bi]+"/cmd",{method:"POST",body:new URLSearchParams(Object.assign({c},args))});
+    toast(label+": sent","ok");setTimeout(poll,200);
+  }catch(e){toast("No answer from the node, so the command was not sent.","err");}
+}
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-cmd]");
+  if(b&&!b.disabled)send(b.dataset.cmd,JSON.parse(b.dataset.args||"{}"),b.dataset.label||b.textContent);
+});
+$("#splitbtn").onclick=async()=>{
+  await send("deaf",{to:1,ing:3},"Node 1 range");
+  await send("deaf",{to:3,ing:1},"Node 3 range");
+};
+$("#pourbtn").onclick=()=>{
+  const ing=Number($("#pouring").value), ml=Math.round(Number($("#pourml").value));
+  if(!(ml>=10&&ml<=300)){toast("Enter an amount from 10 to 300 mL.","err");return;}
+  send("pour",{ing,ml},"Pour "+ml+" mL of "+ING[ing]);
+};
+$("#retry").onclick=poll;
+
+/* ---------- demo fallback (only when no node ever answered) ---------- */
+function demoData(){
+  const t=Date.now()-demoStart, step=Math.floor(t/3000)%8, pump=step===1?1:step===3?2:step===5?3:0;
+  const cup=Math.min(88,Math.round((t%24000)/24000*96));
+  return {me:2,now:t,nodes:{
+    1:{age:320,id:11,s:{node:1,zone:"pump station",seq:Math.floor(t/1000)+40,up:t+52000,lvl:[78,64,17],raw:[1404,1152,306],
+       lock:[0,0,0],pump,state:"NORMAL",alive:[2,3],ip:"10.0.11.1"}},
+    2:{age:40,id:22,s:{node:2,zone:"control",seq:Math.floor(t/1000)+38,up:t+50000,joy:[1900,1905],sel:pump?pump-1:0,ml:60,
+       state:"NORMAL",alive:[1,3],ip:"10.0.22.1"}},
+    3:{age:610,id:33,s:{node:3,zone:"output",seq:Math.floor(t/1000)+35,up:t+48000,cup,raw:Math.round(cup*18),
+       state:"NORMAL",alive:[1,2],ip:"10.0.33.1"}}},
+    links:{1:{d:1,v:0},2:{d:1,v:0},3:{d:0,v:1}},deaf:[0,0,0],
+    queue:{node:1,queue:[[4,"Ana",1],[5,"Sam",0],[6,"Lee",3]],cur:[3,"Dan",1,1]},
+    radio:{sent:Math.floor(t/400)+120,relayed:Math.floor(t/900)+40,dropped:0,toobig:0},
+    log:[{t:-41000,m:"Node 2: boot"},{t:-38000,m:"Node 1: Node 2 (control) ALIVE"},{t:-37500,m:"Node 1: Node 3 (output) ALIVE"},
+      {t:-20000,m:"Node 2: operator ACK sent"},{t:-19900,m:"Node 1: ACK accepted - leaving SAFE"},
+      {t:-19800,m:"Node 2: SYSTEM NORMAL  zone: -"},{t:-9000,m:"Node 2: pour requested: coffee 60 mL"},
+      {t:-8900,m:"Node 1: coffee pump ON - 60 mL = 3000 ms"},{t:-5900,m:"Node 1: coffee pump OFF - pour done"}]};
+}
+
+/* ---------- boot ---------- */
+showTab(store.get("meshbarista.tab","order"));
+poll();
+setInterval(()=>{if(!document.hidden)poll();},POLL);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)poll();});
+</script>
+</body></html>
