@@ -1,6 +1,6 @@
 // Mesh Barista  PR2  -  NODE 1: PUMP STATION  (spec Node A: source / pump zone)
 //
-// Owns:    3 reservoir water sensors + 3 pump relays (coffee, milk, cream). One pump at a time.
+// Owns:    3 reservoir ultrasonic level sensors + 3 pump relays (coffee, milk, cream). One pump at a time.
 // Depends: Node 2 (pour orders, operator ACK) and Node 3 (cup level). Losing either -> SAFE by itself.
 // SAFE:    all pumps OFF, buzzer on, reason broadcast. Leaves SAFE only on an operator ACK (joystick
 //          click or dashboard), because a half-poured cup is in an unknown state and must not auto-resume.
@@ -28,7 +28,8 @@ const char* ING[3]  = {"coffee", "milk", "cream"};
 const int RELAY_PIN[3] = {25, 26, 27};  // 10k pull-downs keep them LOW while the ESP32 resets
 const int RELAY_ON     = HIGH;          // HIGH for active-HIGH relay modules (jumper on H). If a relay clicks
                                         // ON at boot and OFF when a pour starts, yours is active-LOW: use LOW.
-const int LEVEL_PIN[3] = {32, 33, 34};  // ADC1 only: ADC2 reads garbage while the mesh radio is on
+const int LEVEL_TRIG[3] = {18, 19, 23};  // HC-SR04 per reservoir (coffee, milk, cream), see barista_sonar.h
+const int LEVEL_ECHO[3] = {32, 33, 34};  // 34 is input-only, fine for Echo
 const int BUZZER_PIN   = 13;
 const int BUZZER_ON    = LOW;           // idle level is the opposite, so no current flows while silent
 const uint32_t ALARM_HZ = 2700;         // passive buzzer: alarm and test beeps are a tone at this pitch
@@ -38,25 +39,19 @@ const PourSound POUR_SOUND = POUR_GURGLE;  // while a pump runs: a coffee machin
 
 // ---------- tuning (justify these in the report) ----------
 const float FLOW_ML_PER_S[3]  = {20.0, 20.0, 20.0};  // calibrate: run each pump 10 s into a measuring cup, mL / 10
-// Reservoir levels. Each sensor stands on the bottom of its reservoir and its strips reach 5.1 cm up.
-// A pump can't pull liquid below about 1.0 cm, so that is 0 % (the pump's "empty"), and the top of the
-// strips is 100 %: the % is of the depth a pump can actually use. The dry-run lock at 10 % (about 1.4 cm)
-// then trips before the pump sucks air. The strips are not linear, so fill each reservoir to the heights
-// below (from the inside bottom) and put the raw values ("levels raw=" on serial, or the dashboard's Test
-// tab) into LEVEL_RAW, one row per reservoir. Each row must increase.
+// Reservoir levels. An HC-SR04 looks down at each reservoir's surface and reports the distance in mm (the
+// dashboard's Test tab shows it, and "levels mm=" on serial). A pump can't pull liquid below about 1.0 cm, so
+// that level is 0 % (the pump's "empty") and the fill line is 100 %: the % is of the depth a pump can actually use.
+// The dry-run lock at 10 % trips before the pump sucks air. Distance is linear in depth, so two numbers per
+// reservoir are enough: the distance with the liquid at the pump's empty level, and at the fill line.
+// Keep the fill line at least 2 cm below the sensor (it reads down to ~1.7 cm, no closer).
 //
-// TODO(calibration): THESE ARE ESTIMATES, NOT MEASUREMENTS. Only the first column was read, with each
-// reservoir roughly 1/5 of the strip deep (about 1.0 cm); the rest come from the usual curve of these
-// strip sensors scaled to that reading. The sensors also drift by 50-100 counts over minutes, which is
-// about as big as the whole range here, so the dry-run lock is not trustworthy until each reservoir is
-// measured at 2.5, 3.8 and 5.1 cm with a ruler. Where two readings differed, the higher one was used,
-// so drift makes a pump lock early rather than run dry.
-//                          pump empty (~1.0cm)  2.5cm 3.8cm 5.1cm
-const int   LEVEL_PCT[4]       = {   0,             37,   69,  100};
-const int   LEVEL_RAW[3][4]    = {{1071,          1185, 1246, 1287},   // coffee  (first column measured,
-                                  {1266,          1400, 1472, 1522},   // milk     the rest estimated)
-                                  { 937,          1036, 1090, 1126}};  // cream
-const int   LEVEL_SAMPLES     = 16;    // averaged per reading: one ADC sample jumps by ~100
+// TODO(calibration): PLACEHOLDERS. Measure each reservoir in place: liquid at the pump's empty level -> EMPTY,
+// at the fill line -> FULL.
+const int   LEVEL_EMPTY_MM[3] = {120, 120, 120};   // coffee, milk, cream
+const int   LEVEL_FULL_MM[3]  = { 30,  30,  30};
+const int   LEVEL_RANK        = 3;     // 2nd longest of 5 pings: a stray echo can make a reservoir look emptier
+                                       // (locks early, safe), never fuller
 const int   LEVEL_LOCK_PCT    = 10;    // below: that pump is locked (dry-run protection)
 const int   LEVEL_UNLOCK_PCT  = 20;    // must refill above this to unlock (hysteresis, no relay chatter)
 const int   CUP_FULL_PCT      = 90;    // Node 3 cup reading that stops the pump
@@ -81,13 +76,16 @@ bool locked[3]   = {false, false, false};
 int  pumping     = -1;   // ingredient being poured, -1 = none
 unsigned long pourStart = 0, pourMs = 0;
 int  cupPct = 0;         // latest cup level from Node 3
-int  levelRaw[3] = {0, 0, 0};          // raw ADC values, shown on the dashboard for calibration
+int  levelMm[3]  = {0, 0, 0};          // distance to each surface (0 = no echo), shown on the dashboard for calibration
 unsigned long buzzTestUntil = 0;       // dashboard buzzer test
 uint32_t seq = 0;
 
 #include "barista_mesh.h"
 #include "barista_web.h"
 #include "barista_music.h"
+#include "barista_sonar.h"
+
+Sonar levelSonar[3];
 
 // ---------- order queue ----------
 struct Order { int id; char name[ORDER_NAME_MAX + 1]; int drink; };
@@ -129,7 +127,7 @@ void sendStatus() {
   JsonArray lvl = doc.createNestedArray("lvl");
   JsonArray raw = doc.createNestedArray("raw");
   JsonArray lock = doc.createNestedArray("lock");
-  for (int i = 0; i < 3; i++) { lvl.add(levelPct[i]); raw.add(levelRaw[i]); lock.add(locked[i] ? 1 : 0); }
+  for (int i = 0; i < 3; i++) { lvl.add(levelPct[i]); raw.add(levelMm[i]); lock.add(locked[i] ? 1 : 0); }
   doc["pump"]  = pumping + 1;  // 0 none, 1 coffee, 2 milk, 3 cream
   if (curActive) doc["ord"] = cur.id;
   doc["state"] = STATE_NAME[state];
@@ -202,21 +200,10 @@ void checkPeers() {
   }
 }
 
-// Interpolate between calibration points: raw[] and pct[] are n matching, increasing values.
-int rawToPct(int raw, const int* rawPts, const int* pct, int n) {
-  if (raw <= rawPts[0])     return pct[0];
-  if (raw >= rawPts[n - 1]) return pct[n - 1];
-  for (int i = 1; i < n; i++)
-    if (raw < rawPts[i]) return map(raw, rawPts[i - 1], rawPts[i], pct[i - 1], pct[i]);
-  return pct[n - 1];
-}
-
 void readLevels() {
   for (int i = 0; i < 3; i++) {
-    long sum = 0;
-    for (int k = 0; k < LEVEL_SAMPLES; k++) sum += analogRead(LEVEL_PIN[i]);
-    levelRaw[i] = sum / LEVEL_SAMPLES;
-    levelPct[i] = rawToPct(levelRaw[i], LEVEL_RAW[i], LEVEL_PCT, 4);
+    levelMm[i]  = sonarMm(levelSonar[i], LEVEL_RANK);
+    levelPct[i] = levelMm[i] ? sonarPct(levelMm[i], LEVEL_EMPTY_MM[i], LEVEL_FULL_MM[i]) : 0;  // no echo: locked
     if (!locked[i] && levelPct[i] < LEVEL_LOCK_PCT) {
       locked[i] = true;
       logEvent(String(ING[i]) + " reservoir low (" + levelPct[i] + "%) - pump locked");
@@ -226,10 +213,10 @@ void readLevels() {
       logEvent(String(ING[i]) + " reservoir refilled (" + levelPct[i] + "%) - unlocked");
     }
   }
-  static unsigned long lastPrint = 0;  // raw values on serial once a second, for calibration
+  static unsigned long lastPrint = 0;  // distances on serial once a second, for calibration
   if (millis() - lastPrint >= 1000) {
     lastPrint = millis();
-    Serial.printf("levels raw=%d,%d,%d pct=%d,%d,%d\n", levelRaw[0], levelRaw[1], levelRaw[2], levelPct[0], levelPct[1], levelPct[2]);
+    Serial.printf("levels mm=%d,%d,%d pct=%d,%d,%d\n", levelMm[0], levelMm[1], levelMm[2], levelPct[0], levelPct[1], levelPct[2]);
   }
   updateState();
 }
@@ -395,6 +382,11 @@ void setup() {
   meshBegin(MESH_SSID, MESH_PASSWORD);
   webBegin();
 
+  for (int i = 0; i < 3; i++) { levelSonar[i] = {LEVEL_TRIG[i], LEVEL_ECHO[i]}; sonarBegin(levelSonar[i]); }
+  for (int k = 0; k < SONAR_KEEP; k++) {  // fill every sensor's history before the first reading
+    for (int i = 0; i < 3; i++) sonarPing(levelSonar[i]);
+    delay(SONAR_GAP_MS);
+  }
   readLevels();
   logEvent("boot -> SAFE, waiting for Nodes 2 + 3 and an operator ACK");
   // Say why the last run ended, so a watchdog reset or a brownout from a pump shows in the log.
@@ -413,12 +405,18 @@ void setup() {
 }
 
 void loop() {
-  static unsigned long lastRead = 0, lastBeat = 0, lastQueue = 0;
+  static unsigned long lastRead = 0, lastBeat = 0, lastQueue = 0, lastPing = 0;
+  static int pingNext = 0;
   esp_task_wdt_reset();  // still alive
   meshLoop();
   webLoop();
   unsigned long now = millis();
   checkPeers();
+  if (now - lastPing >= SONAR_GAP_MS / 3) {  // one sensor per pass, so each pings every SONAR_GAP_MS
+    lastPing = now;
+    sonarPing(levelSonar[pingNext]);
+    pingNext = (pingNext + 1) % 3;
+  }
   if (now - lastRead >= 200) { lastRead = now; readLevels(); }
   updatePour();
   if (now - lastBeat >= HEARTBEAT_MS) { lastBeat = now; sendStatus(); }

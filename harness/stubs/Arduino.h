@@ -15,6 +15,7 @@ using std::max;
 #define ESP_ARDUINO_VERSION_MAJOR 3   // override with -D to compile the core 2.x callback shape
 #endif
 #define PROGMEM
+#define INPUT 0
 #define OUTPUT 1
 #define INPUT_PULLUP 2
 #define HIGH 1
@@ -26,12 +27,16 @@ inline unsigned long fakeMillis = 0;
 inline int pinOut[3][40];   // digitalWrite / analogWrite values
 inline int pinIn[3][40];    // digitalRead values
 inline int analogVal[3][40];
+inline long echoUs[3][40];  // HC-SR04 echo pulse length per Echo pin, 0 = no echo
 inline unsigned long millis() { return fakeMillis; }
 inline void pinMode(int, int) {}
 inline void digitalWrite(int p, int v) { pinOut[curNode][p] = v; }
 inline void analogWrite(int p, int v) { pinOut[curNode][p] = v; }
 inline int digitalRead(int p) { return pinIn[curNode][p]; }
 inline int analogRead(int p) { return analogVal[curNode][p]; }
+inline unsigned long pulseIn(int p, int, unsigned long timeout = 1000000) { long v = echoUs[curNode][p]; return v > (long)timeout ? 0 : v; }
+inline void delay(unsigned long) {}
+inline void delayMicroseconds(unsigned) {}
 inline long map(long x, long a, long b, long c, long d) { return (x - a) * (d - c) / (b - a) + c; }
 
 struct String : std::string {

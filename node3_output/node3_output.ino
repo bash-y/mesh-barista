@@ -1,6 +1,6 @@
 // Mesh Barista  PR2  -  NODE 3: OUTPUT  (spec Node B: distribution zone)
 //
-// Owns:    cup water sensor, status OLED, RGB status LED.
+// Owns:    cup ultrasonic level sensor, status OLED, RGB status LED.
 // Role:    its cup reading is what stops Node 1's pump (the cross-node control decision).
 //          It reports the cup 4x/s while a pump runs and 1x/s when idle.
 // Shows:   LED orange/white/yellow = coffee/milk/cream pouring, green = ready, flashing red = error.
@@ -24,27 +24,23 @@ const char* ZONE    = "output";
 const char* ING[3]  = {"coffee", "milk", "cream"};
 
 // ---------- pins ----------
-const int CUP_PIN    = 32;            // ADC1 only: ADC2 reads garbage while the mesh radio is on
+const int CUP_TRIG   = 18;            // HC-SR04 above the cup, see barista_sonar.h
+const int CUP_ECHO   = 32;
 const int RGB_PIN[3] = {25, 26, 27};  // R, G, B of a common-anode LED (V pin on 3V3): LOW = on
 
 // ---------- tuning ----------
-// Cup calibration. The cup is 4.5" (11.4 cm) tall. The sensor's strips are 5.07 cm long (68.5 mm board
-// minus the 17.8 mm connector) and their top sits 3 cm below the lip, so they cover 3.4 cm to 8.4 cm of
-// water, measured from the inside bottom. The top of the strips is the cup's "full" line (100 %): that
-// leaves 3 cm to carry it, and Node 1 stops pouring at 90 % (about 7.6 cm). Below 3.4 cm the strips are
-// dry and the cup reads 0 %. They are not linear, so: fill the cup to each height below and put the raw
-// value from the dashboard's Test tab (or "cup raw=" on serial) into CUP_RAW. The values must increase.
-//
-// TODO(calibration): THESE ARE ESTIMATES, NOT MEASUREMENTS. Measured: dry (138) and 1/6 of the strip
-// under water, 4.25 cm (1054). The other points come from the usual curve of these strip sensors scaled
-// to that reading. Near the top the curve is flat (85 % and 100 % are only ~40 counts apart) and the
-// sensor drifts by 50-100 counts over minutes, so the 90 % stop is a rough backstop until the cup is
-// measured at 3.4, 4.6, 5.9, 7.2 and 8.4 cm. The timed pour is what limits a drink meanwhile.
-//                    dry  3.4cm 4.25cm 5.9cm 7.2cm 8.4cm
-const int CUP_PCT[] = {0,    40,   50,    70,   85,  100};
-const int CUP_RAW[] = {138, 941, 1054,  1194, 1252, 1293};   // dry and 4.25 cm measured, the rest estimated
-const int CUP_POINTS = sizeof(CUP_PCT) / sizeof(CUP_PCT[0]);
-const int CUP_SAMPLES = 32;           // averaged per reading: one ADC sample jumps by ~100
+// Cup calibration. An HC-SR04 above the cup reports the distance to the surface in mm (dashboard Test tab, or
+// "cup mm=" on serial). The cup is 4.5" (11.4 cm) tall; its "full" line (100 %) is 3 in (7.6 cm) of liquid, kept
+// low on purpose as a safety margin, and Node 1 stops pouring at 90 % (about 2.7 in, 1.8 in below the lip).
+// Depth is linear in distance, so two numbers do it.
+// Bench (2026-12-07, sensor in a lid on this cup): readings matched a ruler within 0.05 in up to 3.4 in (8.6 cm)
+// of water, so the 8.4 cm full line is inside the range the sensor reads.
+// Empty measured on Node 3 in the final sensor position (2026-12-08): 108 mm. FULL = EMPTY - 76.
+// If the sensor or cup moves, measure the empty cup again ("cup mm=" on serial) and update both.
+const int CUP_EMPTY_MM = 108;
+const int CUP_FULL_MM  = 32;
+const int CUP_RANK     = 1;           // 2nd shortest of 5 pings: a stray echo can make the cup look fuller
+                                      // (stops early, safe), never emptier
 const unsigned long HEARTBEAT_MS = 1000;
 const unsigned long FAST_MS      = 250;   // while a pump runs, Node 1 needs a fresh cup level
 const unsigned long LOST_MS      = 3000;  // 3 missed heartbeats, direct or relayed
@@ -57,7 +53,7 @@ Peer  peers[] = {{1, "pump station", 0, false}, {2, "control", 0, false}};
 Peer& node1   = peers[0];
 Peer& node2   = peers[1];
 
-int    cupPct  = 0, cupRaw = 0;                          // cupRaw: raw ADC value, for calibration
+int    cupPct  = 0, cupMm = 0;                           // cupMm: distance to the surface, for calibration
 unsigned long ledTestUntil = 0;                          // dashboard LED test
 String n1State = "SAFE", n1Why = "waiting for Node 1";  // latest from Node 1
 int    n1Pump  = 0;                                      // 0 none, 1 coffee, 2 milk, 3 cream
@@ -67,6 +63,9 @@ String curName = "";                                     // whose order Node 1 i
 
 #include "barista_mesh.h"
 #include "barista_web.h"
+#include "barista_sonar.h"
+
+Sonar cupSonar = {CUP_TRIG, CUP_ECHO};
 
 void handleOrder(JsonDocument& doc) {}  // Node 1 keeps the queue
 
@@ -93,7 +92,7 @@ void sendStatus() {
   DynamicJsonDocument doc(1024);
   addHeader(doc);
   doc["cup"]   = cupPct;
-  doc["raw"]   = cupRaw;
+  doc["raw"]   = cupMm;
   doc["state"] = view;
   JsonArray alive = doc.createNestedArray("alive");  // link status as this node sees it
   for (auto& p : peers) if (p.alive) alive.add(p.id);
@@ -202,31 +201,32 @@ void setup() {
   oledOk = oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   if (!oledOk) Serial.println("OLED not found at 0x3C - running without it");
 
+  sonarBegin(cupSonar);
+  for (int k = 0; k < SONAR_KEEP; k++) { sonarPing(cupSonar); delay(SONAR_GAP_MS); }  // a full history first
+  readCup();
+
   meshBegin(MESH_SSID, MESH_PASSWORD);
   webBegin();
   logEvent("boot");
 }
 
-// Average many samples, then interpolate between the calibration points.
+// No echo (sensor unplugged, or something right against it) reads as full, so Node 1 stops.
+// No cup at all reads farther than empty: 0 %.
 void readCup() {
-  long sum = 0;
-  for (int i = 0; i < CUP_SAMPLES; i++) sum += analogRead(CUP_PIN);
-  cupRaw = sum / CUP_SAMPLES;
-  if (cupRaw <= CUP_RAW[0])              cupPct = CUP_PCT[0];
-  else if (cupRaw >= CUP_RAW[CUP_POINTS - 1]) cupPct = CUP_PCT[CUP_POINTS - 1];
-  else for (int i = 1; i < CUP_POINTS; i++)
-    if (cupRaw < CUP_RAW[i]) { cupPct = map(cupRaw, CUP_RAW[i - 1], CUP_RAW[i], CUP_PCT[i - 1], CUP_PCT[i]); break; }
+  cupMm  = sonarMm(cupSonar, CUP_RANK);
+  cupPct = cupMm ? sonarPct(cupMm, CUP_EMPTY_MM, CUP_FULL_MM) : 100;
   static unsigned long lastPrint = 0;
-  if (millis() - lastPrint >= 1000) { lastPrint = millis(); Serial.printf("cup raw=%d pct=%d\n", cupRaw, cupPct); }
+  if (millis() - lastPrint >= 1000) { lastPrint = millis(); Serial.printf("cup mm=%d pct=%d\n", cupMm, cupPct); }
 }
 
 void loop() {
-  static unsigned long lastSend = 0, lastDraw = 0;
+  static unsigned long lastSend = 0, lastDraw = 0, lastPing = 0;
   meshLoop();
   webLoop();
   unsigned long now = millis();
   checkPeers();
   updateView();
+  if (now - lastPing >= SONAR_GAP_MS) { lastPing = now; sonarPing(cupSonar); }
   bool pouring = node1.alive && n1Pump != 0;
   if (now - lastSend >= (pouring ? FAST_MS : HEARTBEAT_MS)) {
     lastSend = now;

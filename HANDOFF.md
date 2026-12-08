@@ -1,6 +1,6 @@
 # Mesh Barista: agent handoff
 
-Status as of 2026-11-12 (commit `3d98b44`), for whoever picks this up next, human or agent.
+Status as of 2026-12-08 (evening), for whoever picks this up next, human or agent.
 Read `README.md` first for what the system is. This file is what is **not done yet**, how to work on the
 hardware safely, and the traps we already hit.
 
@@ -11,12 +11,60 @@ dependencies and effort; 8 should be split, 13 must be).
 
 ## Current state in one paragraph
 
-All three nodes run the latest firmware: ESP-NOW mesh, a web dashboard on every node, an order queue
-for a live class demo (anyone on the Wi-Fi orders from their phone), a watchdog on Node 1, and pour
-music on the passive buzzers. The boards are flashed with an **open** Wi-Fi network called `Bashy`
-(`MESH_PASSWORD ""`) so the audience can join; the repo keeps the `CHANGE_ME` placeholders on purpose.
-The big remaining gaps are **sensor calibration** (mostly estimates), **pump flow rates** (defaults),
-the **cream pump's electrical noise**, and **no hardware test of the order queue** yet.
+All four level sensors are being replaced with **HC-SR04 ultrasonic sensors** (the strip sensors drifted
+50-100 counts and were dropped on 2026-12-07). The firmware for this is written for Nodes 1 and 3 and
+compiles for the ESP32. **Node 3 runs it on hardware** with its cup sensor working; **Node 1 does not yet**:
+its three reservoir sensors aren't wired, so it still runs the old strip-sensor firmware. Node 2 runs the
+unchanged repo firmware. All boards are flashed with the open demo network `Bashy` (`MESH_PASSWORD ""`);
+the repo keeps the `CHANGE_ME` placeholders on purpose. The rest (mesh, dashboard on every node, order
+queue, watchdog, pour music) is as before. Other gaps: **pump flow rates** (defaults), the **cream pump's
+electrical noise**, **no hardware test of the order queue**, and **the test harness does not build**.
+
+## Wrap-up plan for 2026-12-09 (do these first, in order)
+
+1. **Wire the three reservoir ultrasonics to Node 1.** Trig GPIO 18 / 19 / 23, Echo GPIO 32 / 33 / 34
+   (coffee / milk / cream), Vcc on **VIN** (5V), Gnd on GND. Remove the old strip-sensor wires from 32/33/34.
+   Mount each sensor above its reservoir looking straight down, at least 2 cm above the fill line.
+   Easy mistakes we already made on Node 3: Vcc on 3V3 (no echo at all), wires one pin over, and testing
+   with the sensor facing up (no echo within the 1 m timeout reads as "no echo").
+2. **Flash Node 1** with the new firmware (see "Flashing without committing credentials"). Before flashing,
+   read the port's serial output to confirm it is Node 1 (`levels ...`): ports reshuffle on replug, and on
+   2026-12-08 Node 2 got flashed with the wrong firmware that way (fixed).
+3. **Calibrate the reservoirs: two numbers each.** Serial prints `levels mm=a,b,c` once a second (also the
+   dashboard Test tab, Inputs card). For each reservoir note the distance with the liquid at the level where
+   the pump stops pulling (0 %) and at the fill line (100 %), put them in `LEVEL_EMPTY_MM` / `LEVEL_FULL_MM`
+   in `node1_pump_station.ino` (currently placeholders 120 / 30 mm), and flash again.
+4. **Pump flow rates** (`FLOW_ML_PER_S`, to-do 2 below) and the **order-queue dry run** (to-do 1).
+5. **End-to-end cup stop:** pour with the joystick into the cup until Node 1 stops on "cup full (Node 3)".
+   It should stop around 2.7 in of liquid (90 % of the 3 in full line).
+6. **Commit** the calibration values (never the Wi-Fi name/password).
+
+### What changed for the ultrasonics (2026-12-07/08)
+
+- `dashboard_src/barista_sonar.h` (copied into every node folder by `build_assets.py`): ping, keep the last
+  5 pings per sensor, pick one by rank, convert to mm (0.1715 mm per us) and to %.
+- **Bench calibration** on a separate ideaspark test ESP32, same sensor and cup: the plain speed of sound
+  matched a ruler within 0.05 in from 2.25 in to 3.4 in of water and still read 1.7 cm from the sensor.
+  Resolution about 3 mm. So each sensor needs only two distances, no curve.
+- **Stray echoes** come back late (and sometimes early). The cup uses the 2nd-shortest of 5 pings (errs
+  "fuller": stops early, never overflows); reservoirs use the 2nd-longest (errs "emptier": locks early,
+  never runs dry). **No echo** reads as cup 100 % (pour stops) and reservoir 0 % (pump locked).
+- **Node 3 (cup):** Trig 18, Echo 32. Empty cup measured on Node 3 in the final position: **108 mm**.
+  Full line set to **3 in of liquid** (`CUP_FULL_MM` 32) as a safety margin; stop at 90 % = about 2.7 in.
+  Known quirk: the empty cup sometimes reads 98 mm (13 %), an early echo near the bottom. It errs safe.
+- The serial lines are now `cup mm=` (Node 3) and `levels mm=` (Node 1); the dashboard's "raw" values
+  are distances in mm.
+- Docs updated: README, WIRING.md, CLAUDE.md. **Not updated: the wiring guide PDF** (`docs/build_wiring_pdf.py`
+  still shows strip sensors) and the presentation.
+
+### The test harness does not build (pre-existing)
+
+`harness/run.sh` fails to compile on `main` from before the ultrasonic work: its Arduino/ArduinoJson stubs
+fell behind the firmware (missing `String::trim`/`substring`, `ledc*` for the buzzer music, `JsonArray::add`
+of a `char*` for the order queue, and more, about 20 errors). A stub for `esp_task_wdt.h` and the ultrasonic
+stubs/tests (`pulseIn`, `echoUs`, reservoir/cup distances) are already added. Remaining work: extend the
+stubs until it builds, then fix any test expectations the order queue changed. `harness/pagetest.py` also
+expects Linux (binds port 80 on 192.168.4.x) and the `sample_*.json` files the sim writes.
 
 ## To-do list, most important first
 
@@ -49,29 +97,16 @@ the **cream pump's electrical noise**, and **no hardware test of the order queue
 
 ### Calibration (needs a ruler; "later" is fine, but the safety stops are rough until then)
 
-7. **Measure the water sensors properly.** Values are marked `TODO(calibration)` in both sketches.
-   Raw values: dashboard Test tab, or serial (`levels raw=` on Node 1, `cup raw=` on Node 3, once a second).
-   - Reservoirs (`LEVEL_RAW` in Node 1, one row each): sensor stands on the bottom, strips reach 5.1 cm.
-     0 % = the level a pump stops pulling (~1.0 cm), then 2.5, 3.8, 5.1 cm. Only the 0 % column is real.
-   - Cup (`CUP_RAW` in Node 3): strips' top is 3 cm below the lip and is the "full" line (100 %).
-     Points: dry, 3.4, 4.6, 5.9, 7.2, 8.4 cm from the inside bottom. Measured so far: dry = 138,
-     4.25 cm = 1054. The rest are estimates.
-   - Each row must strictly increase. `CUP_PCT` / `LEVEL_PCT` hold the matching percentages.
-8. **Stop the sensor drift first (recommended).** Readings drift 50-100 counts over minutes (the milk
-   sensor went 1266 -> 1168 at a constant level; the cup read lower with more water). That is as big as
-   the whole useful range near full, so the 90 % cup stop and 10 % dry-run lock are only rough backstops.
-   Likely cause: the strips corrode/polarise because they are powered all the time. Fix: power each
-   sensor's + pin from a spare GPIO, switch it on ~10 ms before reading, off after. Needs free pins and a
-   wiring change on Nodes 1 and 3, then recalibrate.
-9. **Check the dry-run lock height.** The lock trips at 10 % of the usable depth (~1.4 cm). If a pump's
-   intake sits higher, raise `LEVEL_LOCK_PCT` / `LEVEL_UNLOCK_PCT`.
+7. ~~Measure the water sensors properly~~ / 8. ~~Stop the sensor drift~~ **Replaced:** the strip sensors
+   are gone; see the wrap-up plan above for calibrating the ultrasonics.
+9. **Check the dry-run lock height.** The lock trips at 10 % of the usable depth. If a pump's intake sits
+   higher, raise `LEVEL_LOCK_PCT` / `LEVEL_UNLOCK_PCT`.
 
 ### Docs
 
-10. **Wiring guide PDF is partly out of date** (`docs/build_wiring_pdf.py`, then rebuild):
-    - Power-up check "Water sensors" (around line 184) still names `LEVEL_RAW_DRY` / `LEVEL_RAW_FULL` /
-      `CUP_RAW_DRY` / `CUP_RAW_FULL`. Now `LEVEL_RAW` and `CUP_RAW` multi-point tables (see `WIRING.md` step 6).
-    - Cup sensor note (around line 175): add "top of the strips 3 cm below the lip".
+10. **Wiring guide PDF is out of date** (`docs/build_wiring_pdf.py`, then rebuild):
+    - Still shows the strip water sensors. Copy the ultrasonic pin tables, mounting notes and power-up
+      step 6 from `WIRING.md`.
     - Troubleshooting "Buzzer sounds all the time" assumes an active buzzer. The buzzers are passive and
       are driven with a tone now; replace with "No sound: check I/O on the right GPIO; a passive buzzer
       needs a tone, not HIGH/LOW".
@@ -135,7 +170,7 @@ next version rather than demo fixes. Each one builds on the gaps above.
 **Board:** generic ESP32 Dev Module, FQBN `esp32:esp32:esp32` (core `esp32:esp32` 3.3.x).
 Libraries: ArduinoJson 7, Adafruit SSD1306 + GFX (Nodes 2 and 3).
 
-**Shared files:** never edit `barista_mesh.h`, `barista_web.h`, `barista_music.h` or `dashboard_html.h`
+**Shared files:** never edit `barista_mesh.h`, `barista_web.h`, `barista_music.h`, `barista_sonar.h` or `dashboard_html.h`
 inside a node folder. Edit the masters in `dashboard_src/` and run `python3 dashboard_src/build_assets.py`,
 which copies them into all three sketch folders and regenerates the gzipped page.
 
@@ -146,12 +181,15 @@ compile and upload from the copy. The repo must keep `CHANGE_ME_SSID` / `CHANGE_
 S=/tmp/barista-build; n=node1_pump_station; port=/dev/cu.usbserial-4
 mkdir -p "$S" && rm -rf "${S:?}/${n:?}" && cp -R "$n" "$S/"
 sed -i '' 's/"CHANGE_ME_SSID"/"Bashy"/; s/"CHANGE_ME_PASSWORD"/""/' "$S/$n/$n.ino"
-arduino-cli compile --fqbn esp32:esp32:esp32 --upload -p "$port" "$S/$n"
+arduino-cli compile --fqbn esp32:esp32:esp32 "$S/$n"
+arduino-cli upload --fqbn esp32:esp32:esp32 -p "$port" --upload-property upload.speed=115200 "$S/$n"
 ```
 
-Ports on the development Mac last time: Node 1 `/dev/cu.usbserial-4`, Node 2 `/dev/cu.usbserial-3`,
-Node 3 `/dev/cu.usbserial-0001`. They can change on replug: check with `ls /dev/cu.usbserial-*` and
-confirm by reading the boot line (`ESP-NOW up on channel 1, node N`).
+The default upload speed failed on Node 3's board on 2026-12-08; 115200 works on all of them (about 60 s).
+
+Ports on the development Mac on 2026-12-08: Node 1 `/dev/cu.usbserial-0001`, Node 2 `/dev/cu.usbserial-4`,
+Node 3 `/dev/cu.usbserial-2`. **They change on replug.** Always confirm right before flashing by reading
+the port: Node 1 prints `levels ...`, Node 2 the mesh dashboard / `EVENTS:`, Node 3 `cup mm=...`.
 
 **Every flash or reset of Node 1 puts it in SAFE.** Click the joystick (or Acknowledge on the
 dashboard) once to leave SAFE.
@@ -183,7 +221,9 @@ QR code's Wi-Fi name are constants at the top of `docs/build_presentation.py`.
 
 ## Hardware facts worth keeping
 
-- Cup: 4.5" (11.4 cm) tall. Sensor strips 5.07 cm (68.5 mm board minus 17.8 mm connector).
+- Cup: 4.5" (11.4 cm) tall. Ultrasonic in the lid: empty cup 108 mm, about 10.7 cm (4.2 in) from the
+  sensor's cans to the inside bottom.
+- HC-SR04: needs 5V (VIN) on these boards; reads down to 1.7 cm; 6 ms echo timeout (~1 m).
 - Buzzers on Nodes 1 and 2 are **passive** (need a tone). Alarm tone `ALARM_HZ` = 2700.
 - Pumps can't pull below ~1.0 cm of liquid in their reservoirs.
 - Node 3's cup reading drives the cross-node stop; Node 1 needs a fresh cup reading (< 1.5 s) to pour.

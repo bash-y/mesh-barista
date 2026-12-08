@@ -1,5 +1,6 @@
 // Runs the three real sketches together over a fake mesh and checks the Project 2 behaviors.
 #include <type_traits>
+#include "esp_task_wdt.h"  // before the sketches: they include it inside a namespace
 #include "WiFi.h"
 #include "esp_now.h"
 #include <ArduinoJson.h>
@@ -26,6 +27,10 @@ const int N1 = 0, N2 = 1, N3 = 2;
 double cupMl = 0;
 bool buzz1 = false, buzz2 = false, redOn = false, redOff = false;
 
+// Ultrasonic distance to a surface in mm -> the echo pulse the sensor would give (0.1715 mm per us).
+long echo(double mm) { return std::lround(mm / 0.1715); }
+void reservoir(int pin, int mm) { echoUs[N1][pin] = echo(mm); }  // Node 1 Echo pins 32/33/34
+
 bool anyRelay() { return pinOut[N1][25] || pinOut[N1][26] || pinOut[N1][27]; }
 
 void run(unsigned long ms);
@@ -33,7 +38,7 @@ void run(unsigned long ms) {
   for (unsigned long t = 0; t < ms; t += 5) {
     fakeMillis += 5;
     if (anyRelay()) cupMl += 20.0 * 0.005;                 // 20 mL/s into a 240 mL cup
-    analogVal[N3][32] = (int)(std::min(cupMl, 240.0) / 240 * 1800);
+    echoUs[N3][32] = echo(103 - std::min(cupMl, 240.0) / 240 * 90);  // empty 103 mm, 240 mL = 9 cm deep
     if (nodeUp[N1]) { curNode = N1; n1::loop(); }
     if (nodeUp[N2]) { curNode = N2; n2::loop(); }
     if (nodeUp[N3]) { curNode = N3; n3::loop(); }
@@ -78,7 +83,8 @@ bool led(int r, int g, int b) { return pinOut[N3][25] == 255 - r && pinOut[N3][2
 void ok(const char* name) { std::cout << "ok  " << name << std::endl; }
 
 int main() {
-  for (int p : {32, 33, 34}) analogVal[N1][p] = 1400;       // reservoirs ~77 %
+  for (int p : {32, 33, 34}) reservoir(p, 50);              // reservoirs 77 % (empty 120 mm, full 30 mm)
+  echoUs[N3][32] = echo(103);                               // empty cup
   analogVal[N2][34] = analogVal[N2][35] = 1900;             // joystick centered
   pinIn[N2][27] = HIGH;
   curNode = N1; n1::setup();
@@ -113,7 +119,7 @@ int main() {
   ok("cup-full reading from Node 3 stops Node 1's pump");
 
   cupMl = 0; run(1200);
-  analogVal[N1][32] = 100;  // coffee reservoir ~5 %
+  reservoir(32, 115);  // coffee reservoir 5 %
   run(1500);
   assert(n1::state == n1::DEGRADED && n2::sysState == "DEGRADED");
   n2::sel = 0; n2::ml = 30; click();
@@ -121,10 +127,10 @@ int main() {
   n2::sel = 2; click();
   assert(pinOut[N1][27] == HIGH && led(255, 180, 0));
   run(2000);
-  analogVal[N1][32] = 300;  // ~16 %: inside the hysteresis band, stays locked
+  reservoir(32, 105);  // 16 %: inside the hysteresis band, stays locked
   run(500);
   assert(n1::locked[0]);
-  analogVal[N1][32] = 1400;
+  reservoir(32, 50);
   run(1500);
   assert(n1::state == n1::NORMAL && n2::sysState == "NORMAL");
   ok("dry-run lock with hysteresis, DEGRADED still pours other ingredients");
@@ -209,7 +215,7 @@ int main() {
     std::string d = data(n);
     assert(has(d, ("{\"me\":" + std::to_string(n + 1)).c_str()));
     assert(has(d, "\"zone\":\"pump station\"") && has(d, "\"zone\":\"control\"") && has(d, "\"zone\":\"output\""));
-    assert(has(d, "\"lvl\":[77,77,77]") && has(d, "\"raw\":[1400,1400,1400]") && has(d, "\"cup\":") && has(d, "\"joy\":[1900,1900]"));
+    assert(has(d, "\"lvl\":[77,77,77]") && has(d, "\"raw\":[50,50,50]") && has(d, "\"cup\":") && has(d, "\"joy\":[1900,1900]"));
     assert(has(d, "\"ip\":\"192.168.4.1\"") && !has(d, "192.168.1"));   // one address on every node
     assert(has(d, "\"links\":{\"1\":{\"d\":") && has(d, "\"radio\":{\"sent\":") && has(d, "\"log\":[{\"t\":"));
     assert(!has(d, "\"age\":-1") && !has(d, "\"s\":null"));
@@ -267,7 +273,7 @@ int main() {
   ok("Trip SAFE and Acknowledge from the dashboard");
 
   nodeUp[N2] = false;                                            // Node 2 turns off: the page moves to Node 1 / 3
-  analogVal[N1][33] = 900;                                       // milk level changes while Node 2 is gone
+  reservoir(33, 75);                                             // milk level (50 %) changes while Node 2 is gone
   run(6500);
   for (int n : {N1, N3}) {
     std::string d = data(n);
@@ -301,7 +307,7 @@ int main() {
   nodeUp[N3] = true; run(2500);
   web(N1, "/cmd", {{"c", "ack"}}); run(500);
   assert(n1::state == n1::DEGRADED);
-  nodeUp[N2] = true; analogVal[N1][33] = 1400; run(3000);        // Node 2 returns: back to NORMAL without another ACK
+  nodeUp[N2] = true; reservoir(33, 50); run(3000);        // Node 2 returns: back to NORMAL without another ACK
   assert(n1::state == n1::NORMAL && n2::sysState == "NORMAL");
   ok("Node 2 off + ACK: runs DEGRADED from the dashboard; losing Node 3 still locks it in SAFE");
 

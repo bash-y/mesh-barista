@@ -14,9 +14,9 @@ Open work, how to flash safely and known traps: [HANDOFF.md](HANDOFF.md)
 
 | Node | Role | Hardware |
 |---|---|---|
-| 1 | Pump station (spec Node A) | 3 relays + pumps, 3 reservoir water sensors, buzzer |
+| 1 | Pump station (spec Node A) | 3 relays + pumps, 3 reservoir ultrasonic level sensors, buzzer |
 | 2 | Control center and gateway (spec Node C) | joystick, OLED, buzzer, USB serial dashboard |
-| 3 | Output (spec Node B) | cup water sensor, OLED, RGB status LED |
+| 3 | Output (spec Node B) | cup ultrasonic level sensor, OLED, RGB status LED |
 
 - Radio: ESP-NOW broadcast with a one-hop relay (`barista_mesh.h`). No router, no pairing.
 - Messages: JSON with node, zone, seq, uptime, readings and state. Largest (a full order queue) is about 225 bytes (limit 250).
@@ -49,31 +49,31 @@ an open network anyone in the room can join.
 2. Open each `nodeN_*/nodeN_*.ino` and set `MESH_SSID` and `MESH_PASSWORD` (8+ characters), the same
    on all three. The repo keeps placeholders on purpose: do not commit real values.
 3. Flash one sketch per board.
-4. Calibrate on the dashboard's Test tab: sensor raw values dry and full go into `LEVEL_RAW_*`
-   (Node 1) and `CUP_RAW_*` (Node 3); each pump's measured mL per second goes into `FLOW_ML_PER_S`.
+4. Calibrate on the dashboard's Test tab: each ultrasonic sensor's distance in mm at 0 % and 100 % goes into
+   `LEVEL_EMPTY_MM` / `LEVEL_FULL_MM` (Node 1) and `CUP_EMPTY_MM` / `CUP_FULL_MM` (Node 3); each pump's
+   measured mL per second goes into `FLOW_ML_PER_S`.
 
-**Calibration status (TODO):** the water sensor values in `LEVEL_RAW` (Node 1) and `CUP_RAW` (Node 3)
-are mostly **estimates**. Only the reservoirs at the pump's empty point (~1 cm) and the cup dry and at
-4.25 cm were measured; the rest follow the usual curve of these strip sensors. The sensors also drift
-by 50-100 counts over minutes. Until every point is measured with a ruler, treat the dry-run lock and
-the 90 % cup stop as rough backstops: the timed pour is what limits each drink. `FLOW_ML_PER_S` is
-also still the default 20 mL/s for every pump. Node 1 prints `levels raw=` and Node 3 `cup raw=` on
-serial once a second for calibrating.
+**Calibration status (TODO):** the level sensors are HC-SR04 ultrasonics (the strip sensors drifted and were
+dropped). On the bench the plain speed of sound matched a ruler within 0.05 in, so each sensor needs only its
+distance at 0 % and 100 %. Node 3's cup is done (empty 108 mm, full = 3 in of liquid, stop at 90 %). Node 1's
+reservoir values are **placeholders** until those sensors are mounted. `FLOW_ML_PER_S` is still the default
+20 mL/s for every pump. Node 1 prints `levels mm=` and Node 3 `cup mm=` on serial once a second.
 
 To change the page, edit `dashboard_src/dashboard.html` and run `python3 dashboard_src/build_assets.py`.
-The script also copies `barista_mesh.h` and `barista_web.h` into each sketch folder.
+The script also copies the shared `barista_*.h` headers into each sketch folder.
 
 ## Wiring
 
 Step-by-step wiring with connection diagrams, a power-up checklist and troubleshooting are in
 [Mesh-Barista-Wiring-Guide.pdf](Mesh-Barista-Wiring-Guide.pdf) (text version: [WIRING.md](WIRING.md)). In short:
 
-**Node 1:** relays IN on GPIO 25 / 26 / 27 (coffee / milk / cream), water sensors on GPIO 32 / 33 / 34,
+**Node 1:** relays IN on GPIO 25 / 26 / 27 (coffee / milk / cream), HC-SR04 Trig on GPIO 18 / 19 / 23 and Echo on
+GPIO 32 / 33 / 34 (Vcc on VIN),
 buzzer on GPIO 13. Pumps run from their own supply through each relay's COM and NO, with the supply
 ground tied to ESP32 GND.
 
 **Node 2:** joystick VRx GPIO 32, VRy GPIO 35, SW GPIO 27, powered from 3V3. OLED SDA 21 / SCL 22.
 Buzzer GPIO 25.
 
-**Node 3:** cup water sensor GPIO 32. OLED SDA 21 / SCL 22. RGB LED (common anode, V to 3V3)
+**Node 3:** cup HC-SR04 Trig GPIO 18, Echo GPIO 32 (Vcc on VIN). OLED SDA 21 / SCL 22. RGB LED (common anode, V to 3V3)
 R 25 / G 26 / B 27.
