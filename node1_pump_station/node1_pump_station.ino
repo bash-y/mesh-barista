@@ -54,6 +54,7 @@ const int   LEVEL_RANK        = 3;     // 2nd longest of 5 pings: a stray echo c
                                        // (locks early, safe), never fuller
 const int   LEVEL_LOCK_PCT    = 10;    // below: that pump is locked (dry-run protection)
 const int   LEVEL_UNLOCK_PCT  = 20;    // must refill above this to unlock (hysteresis, no relay chatter)
+const unsigned long LEVEL_UNLOCK_MS = 1000;  // ...and stay above it this long: one stray echo can't unlock a dry pump
 const int   CUP_FULL_PCT      = 90;    // Node 3 cup reading that stops the pump
 const float MAX_POUR_ML       = 300;   // reject orders bigger than the cup
 const unsigned long HEARTBEAT_MS = 1000;
@@ -73,6 +74,7 @@ Peer& node3   = peers[1];
 
 int  levelPct[3] = {0, 0, 0};
 bool locked[3]   = {false, false, false};
+unsigned long aboveSince[3] = {0, 0, 0};  // when a locked reservoir first read above LEVEL_UNLOCK_PCT (0 = not above)
 int  pumping     = -1;   // ingredient being poured, -1 = none
 unsigned long pourStart = 0, pourMs = 0;
 int  cupPct = 0;         // latest cup level from Node 3
@@ -209,9 +211,13 @@ void readLevels() {
       logEvent(String(ING[i]) + " reservoir low (" + levelPct[i] + "%) - pump locked");
       if (pumping == i) stopPump("dry-run protection");
     } else if (locked[i] && levelPct[i] > LEVEL_UNLOCK_PCT) {
-      locked[i] = false;
-      logEvent(String(ING[i]) + " reservoir refilled (" + levelPct[i] + "%) - unlocked");
+      if (!aboveSince[i]) aboveSince[i] = millis() | 1;  // | 1: never 0, which means "not above"
+      if (millis() - aboveSince[i] >= LEVEL_UNLOCK_MS) {
+        locked[i] = false;
+        logEvent(String(ING[i]) + " reservoir refilled (" + levelPct[i] + "%) - unlocked");
+      }
     }
+    if (!locked[i] || levelPct[i] <= LEVEL_UNLOCK_PCT) aboveSince[i] = 0;
   }
   static unsigned long lastPrint = 0;  // distances on serial once a second, for calibration
   if (millis() - lastPrint >= 1000) {
