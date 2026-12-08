@@ -1,6 +1,6 @@
 # Mesh Barista: agent handoff
 
-Status as of 2026-12-08 (evening), for whoever picks this up next, human or agent.
+Status as of 2026-12-08 (late evening), for whoever picks this up next, human or agent.
 Read `README.md` first for what the system is. This file is what is **not done yet**, how to work on the
 hardware safely, and the traps we already hit.
 
@@ -11,26 +11,34 @@ dependencies and effort; 8 should be split, 13 must be).
 
 ## Current state in one paragraph
 
-All four level sensors are being replaced with **HC-SR04 ultrasonic sensors** (the strip sensors drifted
-50-100 counts and were dropped on 2026-12-07). The firmware for this is written for Nodes 1 and 3 and
-compiles for the ESP32. **Node 3 runs it on hardware** with its cup sensor working; **Node 1 does not yet**:
-its three reservoir sensors aren't wired, so it still runs the old strip-sensor firmware. Node 2 runs the
-unchanged repo firmware. All boards are flashed with the open demo network `Bashy` (`MESH_PASSWORD ""`);
+All four level sensors are now **HC-SR04 ultrasonic sensors** (the strip sensors drifted 50-100 counts and
+were dropped on 2026-12-07). All four are wired, and **Nodes 1 and 3 run the ultrasonic firmware on
+hardware**. Node 1's reservoirs use the cup's calibration (108 mm empty, 32 mm full), because they are the
+same cups with the same sensor mounts. **The milk sensor gets no echo** (always 0 mm, so milk reads 0 % and
+its pump is locked); the team decided to treat milk as **out of order for the demo**. Because a reservoir is
+locked, the system shows DEGRADED instead of NORMAL (no buzzer: only SAFE alarms). Node 3's OLED is rotated
+180 degrees (it is mounted upside down). Node 2 runs the unchanged repo firmware. All boards are flashed with the open demo network `Bashy` (`MESH_PASSWORD ""`);
 the repo keeps the `CHANGE_ME` placeholders on purpose. The rest (mesh, dashboard on every node, order
 queue, watchdog, pour music) is as before. Other gaps: **pump flow rates** (defaults), the **cream pump's
 electrical noise**, **no hardware test of the order queue**, and **the test harness does not build**.
 
 ## Wrap-up plan for 2026-12-09 (do these first, in order)
 
-1. **Wire the three reservoir ultrasonics to Node 1.** Trig GPIO 18 / 19 / 23, Echo GPIO 32 / 33 / 34
+Steps 1-3 were done on 2026-12-08 evening, except as noted.
+
+1. ~~Wire the three reservoir ultrasonics to Node 1.~~ **Done.** Milk (Trig 19 / Echo 33) gets no echo:
+   check those two wires, its VIN/GND, and that it points straight down, if anyone wants milk back. Trig GPIO 18 / 19 / 23, Echo GPIO 32 / 33 / 34
    (coffee / milk / cream), Vcc on **VIN** (5V), Gnd on GND. Remove the old strip-sensor wires from 32/33/34.
    Mount each sensor above its reservoir looking straight down, at least 2 cm above the fill line.
    Easy mistakes we already made on Node 3: Vcc on 3V3 (no echo at all), wires one pin over, and testing
    with the sensor facing up (no echo within the 1 m timeout reads as "no echo").
-2. **Flash Node 1** with the new firmware (see "Flashing without committing credentials"). Before flashing,
+2. ~~Flash Node 1~~ **Done.** For next time: flash Node 1 with the new firmware (see "Flashing without committing credentials"). Before flashing,
    read the port's serial output to confirm it is Node 1 (`levels ...`): ports reshuffle on replug, and on
    2026-12-08 Node 2 got flashed with the wrong firmware that way (fixed).
-3. **Calibrate the reservoirs: two numbers each.** Serial prints `levels mm=a,b,c` once a second (also the
+3. **Calibrate the reservoirs: done with the cup's numbers, not measured in place.** `LEVEL_EMPTY_MM` /
+   `LEVEL_FULL_MM` are 108 / 32 for all three (same cups and mounts as Node 3). Caveat: 0 % is now the
+   cup bottom, not the pump's ~1 cm pickup level, so the 10 % lock (about 7.6 mm of liquid) trips a little
+   *below* where the pump stops pulling. Measure in place if that matters (to-do 9). Original instructions: Serial prints `levels mm=a,b,c` once a second (also the
    dashboard Test tab, Inputs card). For each reservoir note the distance with the liquid at the level where
    the pump stops pulling (0 %) and at the fill line (100 %), put them in `LEVEL_EMPTY_MM` / `LEVEL_FULL_MM`
    in `node1_pump_station.ino` (currently placeholders 120 / 30 mm), and flash again.
@@ -56,6 +64,14 @@ electrical noise**, **no hardware test of the order queue**, and **the test harn
   are distances in mm.
 - Docs updated: README, WIRING.md, CLAUDE.md. **Not updated: the wiring guide PDF** (`docs/build_wiring_pdf.py`
   still shows strip sensors) and the presentation.
+
+### Reservoir readings are noisy (2026-12-08)
+
+With the reservoirs empty, coffee alternated between 103 and 117 mm (one stray 77) and cream between 97
+and 127 mm. Single bad readings briefly showed coffee at 40 % and unlocked its dry pump for 0.2 s. Fix:
+a reservoir now unlocks only after reading above `LEVEL_UNLOCK_PCT` for `LEVEL_UNLOCK_MS` (1 s) straight;
+locking is still immediate. Verified: no false unlocks in 20 s. The cause of the ~14 mm jumps (echoes off
+the reservoir walls, or the three sensors hearing each other) is not investigated.
 
 ### The test harness does not build (pre-existing)
 
@@ -85,7 +101,8 @@ expects Linux (binds port 80 on 192.168.4.x) and the `sample_*.json` files the s
    ground tied to ESP32 GND with a short wire, 0.1 uF across the motor, wires away from the ESP32.
    Swap pumps to see if it follows the pump or the relay (GPIO 27). After a reset, Node 1's event log
    says why: "restarted by the watchdog" vs "restarted by a brownout".
-4. **Fill the reservoirs above ~1.8 cm.** Below 20 % (of the usable depth) the pumps stay locked.
+4. **Fill the coffee and cream reservoirs.** A pump unlocks only above 20 %: with the cup calibration
+   that is a distance under ~93 mm, about 1.5 cm of liquid, held for 1 s. Milk stays locked (out of order).
 5. ~~Hide the Test and System tabs from the audience~~ **Done.** Without `#op` the page shows only the
    Order and Live tabs and no Acknowledge button (anyone can still press Stop pump). This only hides
    the controls: `/cmd` still accepts any command, so it is not security.
@@ -99,8 +116,10 @@ expects Linux (binds port 80 on 192.168.4.x) and the `sample_*.json` files the s
 
 7. ~~Measure the water sensors properly~~ / 8. ~~Stop the sensor drift~~ **Replaced:** the strip sensors
    are gone; see the wrap-up plan above for calibrating the ultrasonics.
-9. **Check the dry-run lock height.** The lock trips at 10 % of the usable depth. If a pump's intake sits
-   higher, raise `LEVEL_LOCK_PCT` / `LEVEL_UNLOCK_PCT`.
+9. **Check the dry-run lock height.** With the cup calibration the lock trips at about 7.6 mm of liquid,
+   below the pump's ~1 cm pickup, so a pump can suck a little air before it locks. Either measure
+   `LEVEL_EMPTY_MM` in place (distance with liquid at the pickup level) or raise `LEVEL_LOCK_PCT` /
+   `LEVEL_UNLOCK_PCT` (e.g. 15 / 25).
 
 ### Docs
 
@@ -187,8 +206,8 @@ arduino-cli upload --fqbn esp32:esp32:esp32 -p "$port" --upload-property upload.
 
 The default upload speed failed on Node 3's board on 2026-12-08; 115200 works on all of them (about 60 s).
 
-Ports on the development Mac on 2026-12-08: Node 1 `/dev/cu.usbserial-0001`, Node 2 `/dev/cu.usbserial-4`,
-Node 3 `/dev/cu.usbserial-2`. **They change on replug.** Always confirm right before flashing by reading
+Ports on the development Mac on 2026-12-08 (late): Node 1 `/dev/cu.usbserial-3`, Node 2 `/dev/cu.usbserial-4`,
+Node 3 `/dev/cu.usbserial-0001`. **They change on replug.** Always confirm right before flashing by reading
 the port: Node 1 prints `levels ...`, Node 2 the mesh dashboard / `EVENTS:`, Node 3 `cup mm=...`.
 
 **Every flash or reset of Node 1 puts it in SAFE.** Click the joystick (or Acknowledge on the
