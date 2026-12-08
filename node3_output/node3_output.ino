@@ -200,6 +200,7 @@ void setup() {
   Serial.begin(115200);
   oledOk = oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
   if (!oledOk) Serial.println("OLED not found at 0x3C - running without it");
+  else oled.setRotation(2);  // screen is mounted upside down: rotate 180 degrees
 
   sonarBegin(cupSonar);
   for (int k = 0; k < SONAR_KEEP; k++) { sonarPing(cupSonar); delay(SONAR_GAP_MS); }  // a full history first
