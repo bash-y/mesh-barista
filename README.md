@@ -6,7 +6,13 @@ tanks, the cup is the destination tank.
 
 Team: Sebastian Cadena, Daniel Critchlow Jr
 
-Presentation: [docs/Mesh-Barista-Presentation.pdf](docs/Mesh-Barista-Presentation.pdf)
+Final presentation: [docs/final/Mesh-Barista-Final-Presentation.pdf](docs/final/Mesh-Barista-Final-Presentation.pdf)
+(11 slides; HTML in `docs/final/presentation.html`, speaker notes in [docs/final/speaker-notes.md](docs/final/speaker-notes.md)).
+Earlier presentation: [docs/Mesh-Barista-Presentation.pdf](docs/Mesh-Barista-Presentation.pdf)
+
+Simulated demo: [docs/demo/index.html](docs/demo/index.html). Download it and open it in a browser: the real dashboard
+runs against a browser simulation of the three nodes (same rules as the firmware), with a guided ten-step fault tour.
+Rebuild it after a dashboard change with `python3 docs/demo/build_demo.py`.
 
 Open work, how to flash safely and known traps: [HANDOFF.md](HANDOFF.md)
 
