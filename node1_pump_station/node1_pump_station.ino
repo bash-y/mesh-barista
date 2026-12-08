@@ -46,10 +46,10 @@ const float FLOW_ML_PER_S[3]  = {20.0, 20.0, 20.0};  // calibrate: run each pump
 // reservoir are enough: the distance with the liquid at the pump's empty level, and at the fill line.
 // Keep the fill line at least 2 cm below the sensor (it reads down to ~1.7 cm, no closer).
 //
-// TODO(calibration): PLACEHOLDERS. Measure each reservoir in place: liquid at the pump's empty level -> EMPTY,
-// at the fill line -> FULL.
-const int   LEVEL_EMPTY_MM[3] = {120, 120, 120};   // coffee, milk, cream
-const int   LEVEL_FULL_MM[3]  = { 30,  30,  30};
+// Calibration: the reservoirs are the same cups as Node 3's, with the same sensor mount, so they share the cup's
+// numbers (Node 3 measured 108 mm empty). Re-measure in place if a reservoir or its mount ever differs.
+const int   LEVEL_EMPTY_MM[3] = {108, 108, 108};   // coffee, milk, cream
+const int   LEVEL_FULL_MM[3]  = { 32,  32,  32};
 const int   LEVEL_RANK        = 3;     // 2nd longest of 5 pings: a stray echo can make a reservoir look emptier
                                        // (locks early, safe), never fuller
 const int   LEVEL_LOCK_PCT    = 10;    // below: that pump is locked (dry-run protection)
