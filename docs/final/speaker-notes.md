@@ -18,7 +18,7 @@ Signal parts run on 3V3; only the relays and the HC-SR04s take 5V from VIN. Pump
 
 ## 5. enclosure
 
-The base holds Nodes 1 and 3. The deck clicks into the base, the walls click onto hooks in the deck, and the head slides down a dovetail rail. The first print of the walls failed at the overhang under the head, so we flipped it and printed a separate head-mount patch that clips into the existing snap windows. The cups we bought were wider than the CAD, so small printed collars and lid adapters make them sit right without reprinting the deck.
+Front view: the serving cup slides into the front bay under the head, which holds the cup sensor, the nozzles and the OLED. Back view: the three reservoir cups, each with a labelled lid, a fill funnel and a sensor cap, and a tube that rises over the divider into the head. The base holds Nodes 1 and 3. The deck clicks into the base, the walls click onto hooks in the deck, and the head slides down a dovetail rail. The first print of the walls failed at the overhang under the head, so we flipped it and printed a separate head-mount patch that clips into the existing snap windows. The cups we bought were wider than the CAD, so small printed collars and lid adapters make them sit right without reprinting the deck.
 
 ## 6. implementation
 
