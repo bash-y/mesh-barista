@@ -1,0 +1,25 @@
+// Fig. 3 - Pour request guards (handlePour) and per-loop stop checks (updatePour)
+digraph P {
+  graph [rankdir=TB, fontname="Times-Roman", fontsize=10, nodesep=0.3, ranksep=0.28, bgcolor="white", pad=0.15];
+  node  [shape=box, fontname="Times-Roman", fontsize=9, penwidth=1.0, height=0.35];
+  edge  [fontname="Times-Roman", fontsize=8, arrowsize=0.55, penwidth=0.9];
+  req [shape=box, style=rounded, label="pour (ingredient i, mL) from Node 2 / dashboard / order"];
+  g1 [shape=diamond, label="valid i,\n0 < mL ≤ 300?", width=1.6, height=0.8];
+  g2 [shape=diamond, label="state ≠ SAFE?", width=1.5, height=0.6];
+  g3 [shape=diamond, label="reservoir i\nunlocked?", width=1.5, height=0.7];
+  g4 [shape=diamond, label="no pump or\norder running?", width=1.6, height=0.8];
+  g5 [shape=diamond, label="cup < 90 %?", width=1.4, height=0.6];
+  ref [label="refuse + log reason\n(event broadcast)"];
+  on [label="relay i ON, t_pour = mL / Q_i\n(Q_i = 20 mL/s default)", penwidth=1.6];
+  c1 [shape=diamond, label="cup ≥ 90 %\n(Node 3)?", width=1.5, height=0.7];
+  c2 [shape=diamond, label="no Node 3 report\n> 1.5 s?", width=1.7, height=0.8];
+  c3 [shape=diamond, label="t ≥ t_pour?", width=1.3, height=0.6];
+  off [label="relay OFF + log why\n(next ingredient after 0.4 s)"];
+  other [label="also stops the pump: level < 10 % (dry-run),\nSAFE (peer lost / trip), Stop button"];
+  req -> g1; g1 -> g2 [label="yes"]; g2 -> g3 [label="yes"]; g3 -> g4 [label="yes"]; g4 -> g5 [label="yes"]; g5 -> on [label="yes"];
+  g1 -> ref [label="no"]; g2 -> ref [label="no"]; g3 -> ref [label="no"]; g4 -> ref [label="no"]; g5 -> ref [label="no"];
+  on -> c1 [label="every loop()"]; c1 -> off [label="yes"]; c1 -> c2 [label="no"]; c2 -> off [label="yes"]; c2 -> c3 [label="no"];
+  c3 -> off [label="yes"]; c3 -> c1 [label="no", constraint=false];
+  other -> off [style=dashed];
+  {rank=same; g2; ref}
+}

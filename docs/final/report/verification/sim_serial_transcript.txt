@@ -1,0 +1,1050 @@
+SIM: ESP-NOW replaced by emulated peers. Node 2 on, Node 3 on, Node 3 in range
+Dashboard: Serial (Wokwi build). On hardware: join the mesh Wi-Fi and open http://barista.io
+
+MESH BARISTA - WOKWI COMMANDS (Serial Monitor, Enter to send)
+  Circuit: slide pots = coffee/milk/cream reservoir levels (GPIO 32/33/34)
+           switches  = Node 2 power (GPIO 19), Node 3 power (GPIO 21), Node 3 range (GPIO 22): left = normal
+           buttons   = Node 2 joystick click (GPIO 23), serve/empty the cup (GPIO 4)
+  click                  joystick click: ACK in SAFE, else pour the next order, else pour the menu
+  ack                    operator acknowledge (leave SAFE)
+  pour <ing> <mL>        ing = coffee|milk|cream, e.g. pour milk 80
+  menu <ing> <mL>        what a joystick click pours when no order waits
+  stop | trip            stop the pump | trip SAFE from the dashboard
+  order <name> <drink>   drink = black|latte|cream|milk, e.g. order Ana latte
+  next | drop <id>       pour the next order | remove an order
+  n2 on|off  n3 on|off   power an emulated node (off = its heartbeats stop: timeout -> SAFE)
+  far on|off             Node 3 out of Node 1's range: its frames arrive only via Node 2
+  empty | cup <mL>       empty the cup | set the water in the cup
+  freeze                 stall loop() 5 s to trigger Node 1's task watchdog
+  dash | help            print the dashboard | this list
+
+[     0.0s] boot -> SAFE, waiting for Nodes 2 + 3 and an operator ACK
+[     0.0s] Node 2 (control) ALIVE
+[     0.0s] Node 2: SYSTEM SAFE  zone: waiting for Node 1
+[     0.0s] Node 2: Node 1 (pump station) ALIVE
+[     0.0s] Node 3 (output) ALIVE
+[     0.0s] Node 3: Node 1 (pump station) ALIVE
+[     0.0s] Node 3: Node 2 (control) ALIVE
+[     0.0s] Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+[     0.0s] Node 2: Node 3 (output) ALIVE
+[     0.0s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=0.3s ================
+SYSTEM: SAFE      AFFECTED ZONE: PUMP STATION zone (Node 1) - boot
+NODE 1  pump station  ALIVE  (this board)   coffee  70%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.0s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.3s    cup 0%  (0 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 3 sent, 8 relayed, 0 dropped
+EVENTS:
+       0.0s  Node 1: boot -> SAFE, waiting for Nodes 2 + 3 and an operator ACK
+       0.0s  Node 1: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+       0.0s  Node 2: Node 1 (pump station) ALIVE
+       0.0s  Node 1: Node 3 (output) ALIVE
+       0.0s  Node 3: Node 1 (pump station) ALIVE
+       0.0s  Node 3: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+       0.0s  Node 2: Node 3 (output) ALIVE
+       0.0s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+levels raw=2867,2867,2867 pct=70,70,70
+[     1.0s] Node 2: SYSTEM SAFE  zone: pump station: boot
+levels raw=2867,2867,2867 pct=70,70,70
+
+##### PASS: T1 boot: SAFE (quiet), pumps off, Nodes 2 and 3 heard ALIVE, levels read 70 % #####
+[     2.5s] Node 2: operator ACK sent
+[     2.5s] ACK accepted - leaving SAFE
+[     2.5s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=2.8s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  70%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.2s    cup 0%  (0 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 8 sent, 17 relayed, 0 dropped
+EVENTS:
+       0.0s  Node 1: boot -> SAFE, waiting for Nodes 2 + 3 and an operator ACK
+       0.0s  Node 1: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+       0.0s  Node 2: Node 1 (pump station) ALIVE
+       0.0s  Node 1: Node 3 (output) ALIVE
+       0.0s  Node 3: Node 1 (pump station) ALIVE
+       0.0s  Node 3: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+       0.0s  Node 2: Node 3 (output) ALIVE
+       0.0s  Node 2: SYSTEM NORMAL  zone: -
+       1.0s  Node 2: SYSTEM SAFE  zone: pump station: boot
+       2.5s  Node 2: operator ACK sent
+       2.5s  Node 1: ACK accepted - leaving SAFE
+       2.5s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+levels raw=2867,2867,2867 pct=70,70,70
+
+##### PASS: T2 operator ACK (joystick click) -> NORMAL #####
+
+>>> typed: pour milk 80
+> pour milk 80
+[     3.4s] milk pump ON - 80 mL = 4000 ms
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+[     7.4s] milk pump OFF - pour done
+
+##### PASS: T3 timed pour: 80 mL milk = 4000 ms on relay GPIO 26, then OFF #####
+
+>>> typed: pour coffee 250
+> pour coffee 250
+[     7.6s] coffee pump ON - 250 mL = 12500 ms
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=7.8s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  70%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.2s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.2s    cup 7%  (83 mL in the cup)
+PUMP: coffee  relays coffee/milk/cream = 1/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 21 sent, 41 relayed, 0 dropped
+EVENTS:
+       0.0s  Node 1: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+       0.0s  Node 2: Node 1 (pump station) ALIVE
+       0.0s  Node 1: Node 3 (output) ALIVE
+       0.0s  Node 3: Node 1 (pump station) ALIVE
+       0.0s  Node 3: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+       0.0s  Node 2: Node 3 (output) ALIVE
+       0.0s  Node 2: SYSTEM NORMAL  zone: -
+       1.0s  Node 2: SYSTEM SAFE  zone: pump station: boot
+       2.5s  Node 2: operator ACK sent
+       2.5s  Node 1: ACK accepted - leaving SAFE
+       2.5s  Node 2: SYSTEM NORMAL  zone: -
+       3.4s  Node 1: milk pump ON - 80 mL = 4000 ms
+       7.4s  Node 1: milk pump OFF - pour done
+       7.6s  Node 1: coffee pump ON - 250 mL = 12500 ms
+==========================================================================
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+[    12.1s] coffee pump OFF - cup full (Node 3)
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=12.8s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  70%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.5s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.4s    cup 93%  (170 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 31 sent, 65 relayed, 0 dropped
+EVENTS:
+       0.0s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+       0.0s  Node 2: Node 1 (pump station) ALIVE
+       0.0s  Node 1: Node 3 (output) ALIVE
+       0.0s  Node 3: Node 1 (pump station) ALIVE
+       0.0s  Node 3: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+       0.0s  Node 2: Node 3 (output) ALIVE
+       0.0s  Node 2: SYSTEM NORMAL  zone: -
+       1.0s  Node 2: SYSTEM SAFE  zone: pump station: boot
+       2.5s  Node 2: operator ACK sent
+       2.5s  Node 1: ACK accepted - leaving SAFE
+       2.5s  Node 2: SYSTEM NORMAL  zone: -
+       3.4s  Node 1: milk pump ON - 80 mL = 4000 ms
+       7.4s  Node 1: milk pump OFF - pour done
+       7.6s  Node 1: coffee pump ON - 250 mL = 12500 ms
+      12.1s  Node 1: coffee pump OFF - cup full (Node 3)
+==========================================================================
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+levels raw=2867,2867,2867 pct=70,70,70
+
+>>> typed: pour cream 20
+> pour cream 20
+[    16.6s] pour refused: cup full
+
+##### PASS: T4 cross-node rule: Node 3's cup reading at 90 % stops Node 1's pump; next pour refused #####
+[    16.7s] SIM: cup served (emptied)
+levels raw=2867,2867,2867 pct=70,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=17.8s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  70%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.5s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.4s    cup 0%  (0 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 39 sent, 76 relayed, 0 dropped
+EVENTS:
+       0.0s  Node 1: Node 3 (output) ALIVE
+       0.0s  Node 3: Node 1 (pump station) ALIVE
+       0.0s  Node 3: Node 2 (control) ALIVE
+       0.0s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+       0.0s  Node 2: Node 3 (output) ALIVE
+       0.0s  Node 2: SYSTEM NORMAL  zone: -
+       1.0s  Node 2: SYSTEM SAFE  zone: pump station: boot
+       2.5s  Node 2: operator ACK sent
+       2.5s  Node 1: ACK accepted - leaving SAFE
+       2.5s  Node 2: SYSTEM NORMAL  zone: -
+       3.4s  Node 1: milk pump ON - 80 mL = 4000 ms
+       7.4s  Node 1: milk pump OFF - pour done
+       7.6s  Node 1: coffee pump ON - 250 mL = 12500 ms
+      12.1s  Node 1: coffee pump OFF - cup full (Node 3)
+      16.6s  Node 1: pour refused: cup full
+      16.7s  SIM: cup served (emptied)
+==========================================================================
+levels raw=2867,2867,2867 pct=70,70,70
+
+>>> pot GPIO 32 = 300
+[    18.4s] coffee reservoir low (7%) - pump locked
+[    18.4s] -> DEGRADED
+[    18.4s] Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=18.7s ================
+SYSTEM: DEGRADED  AFFECTED ZONE: PUMP STATION zone (Node 1) - coffee reservoir low
+NODE 1  pump station  ALIVE  (this board)   coffee   7% LOCK  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: DEGRADED  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.3s    cup 0%  (0 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 44 sent, 79 relayed, 0 dropped
+EVENTS:
+       0.0s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+       0.0s  Node 2: Node 3 (output) ALIVE
+       0.0s  Node 2: SYSTEM NORMAL  zone: -
+       1.0s  Node 2: SYSTEM SAFE  zone: pump station: boot
+       2.5s  Node 2: operator ACK sent
+       2.5s  Node 1: ACK accepted - leaving SAFE
+       2.5s  Node 2: SYSTEM NORMAL  zone: -
+       3.4s  Node 1: milk pump ON - 80 mL = 4000 ms
+       7.4s  Node 1: milk pump OFF - pour done
+       7.6s  Node 1: coffee pump ON - 250 mL = 12500 ms
+      12.1s  Node 1: coffee pump OFF - cup full (Node 3)
+      16.6s  Node 1: pour refused: cup full
+      16.7s  SIM: cup served (emptied)
+      18.4s  Node 1: coffee reservoir low (7%) - pump locked
+      18.4s  Node 1: -> DEGRADED
+      18.4s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+==========================================================================
+
+>>> typed: pour coffee 30
+> pour coffee 30
+[    18.9s] pour refused: coffee reservoir low
+
+>>> pot GPIO 32 = 700
+levels raw=700,2867,2867 pct=17,70,70
+
+>>> typed: pour cream 20
+> pour cream 20
+[    19.5s] cream pump ON - 20 mL = 1000 ms
+levels raw=700,2867,2867 pct=17,70,70
+[    20.5s] cream pump OFF - pour done
+levels raw=700,2867,2867 pct=17,70,70
+
+>>> pot GPIO 32 = 1000
+[    21.2s] coffee reservoir refilled (24%) - unlocked
+[    21.2s] -> NORMAL
+[    21.2s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=21.5s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.2s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.0s    cup 0%  (20 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 56 sent, 91 relayed, 0 dropped
+EVENTS:
+       2.5s  Node 2: SYSTEM NORMAL  zone: -
+       3.4s  Node 1: milk pump ON - 80 mL = 4000 ms
+       7.4s  Node 1: milk pump OFF - pour done
+       7.6s  Node 1: coffee pump ON - 250 mL = 12500 ms
+      12.1s  Node 1: coffee pump OFF - cup full (Node 3)
+      16.6s  Node 1: pour refused: cup full
+      16.7s  SIM: cup served (emptied)
+      18.4s  Node 1: coffee reservoir low (7%) - pump locked
+      18.4s  Node 1: -> DEGRADED
+      18.4s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      18.9s  Node 1: pour refused: coffee reservoir low
+      19.5s  Node 1: cream pump ON - 20 mL = 1000 ms
+      20.5s  Node 1: cream pump OFF - pour done
+      21.2s  Node 1: coffee reservoir refilled (24%) - unlocked
+      21.2s  Node 1: -> NORMAL
+      21.2s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+
+##### PASS: T5 dry-run lock below 10 %, still locked at 17 %, unlock above 20 %; DEGRADED pours others #####
+[    21.6s] SIM: cup served (emptied)
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> typed: pour coffee 120
+> pour coffee 120
+[    23.2s] coffee pump ON - 120 mL = 6000 ms
+
+>>> switch GPIO 21 -> right
+[    23.8s] SIM: Node 3 (output) powered OFF - its heartbeats stop
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    25.2s] coffee pump OFF - no cup reading from Node 3
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=26.5s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.2s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 2.8s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 68 sent, 100 relayed, 0 dropped
+EVENTS:
+      12.1s  Node 1: coffee pump OFF - cup full (Node 3)
+      16.6s  Node 1: pour refused: cup full
+      16.7s  SIM: cup served (emptied)
+      18.4s  Node 1: coffee reservoir low (7%) - pump locked
+      18.4s  Node 1: -> DEGRADED
+      18.4s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      18.9s  Node 1: pour refused: coffee reservoir low
+      19.5s  Node 1: cream pump ON - 20 mL = 1000 ms
+      20.5s  Node 1: cream pump OFF - pour done
+      21.2s  Node 1: coffee reservoir refilled (24%) - unlocked
+      21.2s  Node 1: -> NORMAL
+      21.2s  Node 2: SYSTEM NORMAL  zone: -
+      21.6s  SIM: cup served (emptied)
+      23.2s  Node 1: coffee pump ON - 120 mL = 6000 ms
+      23.8s  SIM: Node 3 (output) powered OFF - its heartbeats stop
+      25.2s  Node 1: coffee pump OFF - no cup reading from Node 3
+==========================================================================
+[    26.7s] Node 3 (output) LOST
+[    26.7s] -> SAFE: lost Node 3 (output)
+[    26.7s] Node 2: Node 3 (output) LOST
+[    26.7s] Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=27.0s ================
+SYSTEM: SAFE      AFFECTED ZONE: OUTPUT zone (Node 3) - lost Node 3 (output)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: SAFE  menu coffee 60 mL
+NODE 3  output        LOST   last hb 3.3s    cup 0% STALE  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: no path |  radio 72 sent, 102 relayed, 0 dropped
+EVENTS:
+      18.4s  Node 1: -> DEGRADED
+      18.4s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      18.9s  Node 1: pour refused: coffee reservoir low
+      19.5s  Node 1: cream pump ON - 20 mL = 1000 ms
+      20.5s  Node 1: cream pump OFF - pour done
+      21.2s  Node 1: coffee reservoir refilled (24%) - unlocked
+      21.2s  Node 1: -> NORMAL
+      21.2s  Node 2: SYSTEM NORMAL  zone: -
+      21.6s  SIM: cup served (emptied)
+      23.2s  Node 1: coffee pump ON - 120 mL = 6000 ms
+      23.8s  SIM: Node 3 (output) powered OFF - its heartbeats stop
+      25.2s  Node 1: coffee pump OFF - no cup reading from Node 3
+      26.7s  Node 1: Node 3 (output) LOST
+      26.7s  Node 1: -> SAFE: lost Node 3 (output)
+      26.7s  Node 2: Node 3 (output) LOST
+      26.7s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> typed: dash
+> dash
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=28.2s ================
+SYSTEM: SAFE      AFFECTED ZONE: OUTPUT zone (Node 3) - lost Node 3 (output)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.9s    its view: SAFE  menu coffee 60 mL
+NODE 3  output        LOST   last hb 4.5s    cup 0% STALE  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: no path |  radio 74 sent, 103 relayed, 0 dropped
+EVENTS:
+      18.4s  Node 1: -> DEGRADED
+      18.4s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      18.9s  Node 1: pour refused: coffee reservoir low
+      19.5s  Node 1: cream pump ON - 20 mL = 1000 ms
+      20.5s  Node 1: cream pump OFF - pour done
+      21.2s  Node 1: coffee reservoir refilled (24%) - unlocked
+      21.2s  Node 1: -> NORMAL
+      21.2s  Node 2: SYSTEM NORMAL  zone: -
+      21.6s  SIM: cup served (emptied)
+      23.2s  Node 1: coffee pump ON - 120 mL = 6000 ms
+      23.8s  SIM: Node 3 (output) powered OFF - its heartbeats stop
+      25.2s  Node 1: coffee pump OFF - no cup reading from Node 3
+      26.7s  Node 1: Node 3 (output) LOST
+      26.7s  Node 1: -> SAFE: lost Node 3 (output)
+      26.7s  Node 2: Node 3 (output) LOST
+      26.7s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+==========================================================================
+
+>>> typed: ack
+> ack
+[    28.2s] ACK rejected: Node 3 still LOST (no cup reading)
+
+>>> switch GPIO 21 -> left
+[    28.6s] SIM: Node 3 (output) powered ON
+[    28.6s] Node 3 (output) ALIVE
+[    28.6s] Node 3: boot
+[    28.6s] Node 2: Node 3 (output) ALIVE
+[    28.6s] Node 3: Node 2 (control) ALIVE
+[    28.6s] Node 2: SYSTEM SAFE  zone: pump station: lost Node 3 (output)
+[    28.6s] Node 3: Node 1 (pump station) ALIVE
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=28.9s ================
+SYSTEM: SAFE      AFFECTED ZONE: OUTPUT zone (Node 3) - lost Node 3 (output)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: SAFE  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.1s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 76 sent, 111 relayed, 0 dropped
+EVENTS:
+      21.6s  SIM: cup served (emptied)
+      23.2s  Node 1: coffee pump ON - 120 mL = 6000 ms
+      23.8s  SIM: Node 3 (output) powered OFF - its heartbeats stop
+      25.2s  Node 1: coffee pump OFF - no cup reading from Node 3
+      26.7s  Node 1: Node 3 (output) LOST
+      26.7s  Node 1: -> SAFE: lost Node 3 (output)
+      26.7s  Node 2: Node 3 (output) LOST
+      26.7s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+      28.2s  Node 1: ACK rejected: Node 3 still LOST (no cup reading)
+      28.6s  SIM: Node 3 (output) powered ON
+      28.6s  Node 1: Node 3 (output) ALIVE
+      28.6s  Node 3: boot
+      28.6s  Node 2: Node 3 (output) ALIVE
+      28.6s  Node 3: Node 2 (control) ALIVE
+      28.6s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 3 (output)
+      28.6s  Node 3: Node 1 (pump station) ALIVE
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    31.1s] Node 2: operator ACK sent
+[    31.1s] ACK accepted - leaving SAFE
+[    31.1s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=31.4s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.6s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 82 sent, 119 relayed, 0 dropped
+EVENTS:
+      25.2s  Node 1: coffee pump OFF - no cup reading from Node 3
+      26.7s  Node 1: Node 3 (output) LOST
+      26.7s  Node 1: -> SAFE: lost Node 3 (output)
+      26.7s  Node 2: Node 3 (output) LOST
+      26.7s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+      28.2s  Node 1: ACK rejected: Node 3 still LOST (no cup reading)
+      28.6s  SIM: Node 3 (output) powered ON
+      28.6s  Node 1: Node 3 (output) ALIVE
+      28.6s  Node 3: boot
+      28.6s  Node 2: Node 3 (output) ALIVE
+      28.6s  Node 3: Node 2 (control) ALIVE
+      28.6s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 3 (output)
+      28.6s  Node 3: Node 1 (pump station) ALIVE
+      31.1s  Node 2: operator ACK sent
+      31.1s  Node 1: ACK accepted - leaving SAFE
+      31.1s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+
+##### PASS: T6 Node 3 lost mid-pour: stale-data stop <= 1.5 s, SAFE at 3 s, alarm, zone named, ACK only after recovery #####
+
+>>> switch GPIO 19 -> right
+[    33.0s] SIM: Node 2 (control) powered OFF - its heartbeats stop
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    35.3s] Node 2 (control) LOST
+[    35.3s] -> SAFE: lost Node 2 (control)
+[    35.3s] Node 3: Node 2 (control) LOST
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=35.6s ================
+SYSTEM: SAFE      AFFECTED ZONE: CONTROL zone (Node 2) - lost Node 2 (control)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       LOST   last hb 3.3s    (no data)
+NODE 3  output        ALIVE  last hb 0.3s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: no path |  Node 3: direct |  radio 91 sent, 125 relayed, 0 dropped
+EVENTS:
+      26.7s  Node 2: SYSTEM SAFE  zone: output (Node 3) LOST
+      28.2s  Node 1: ACK rejected: Node 3 still LOST (no cup reading)
+      28.6s  SIM: Node 3 (output) powered ON
+      28.6s  Node 1: Node 3 (output) ALIVE
+      28.6s  Node 3: boot
+      28.6s  Node 2: Node 3 (output) ALIVE
+      28.6s  Node 3: Node 2 (control) ALIVE
+      28.6s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 3 (output)
+      28.6s  Node 3: Node 1 (pump station) ALIVE
+      31.1s  Node 2: operator ACK sent
+      31.1s  Node 1: ACK accepted - leaving SAFE
+      31.1s  Node 2: SYSTEM NORMAL  zone: -
+      33.0s  SIM: Node 2 (control) powered OFF - its heartbeats stop
+      35.3s  Node 1: Node 2 (control) LOST
+      35.3s  Node 1: -> SAFE: lost Node 2 (control)
+      35.3s  Node 3: Node 2 (control) LOST
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    37.0s] SIM: click ignored - the joystick is on Node 2, which is off
+
+>>> typed: ack
+> ack
+[    37.4s] SIM: Node 2 is off - "ack" sent from the web dashboard on Node 1
+[    37.4s] ACK accepted - running without Node 2
+[    37.4s] -> DEGRADED
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=37.7s ================
+SYSTEM: DEGRADED  AFFECTED ZONE: PUMP STATION zone (Node 1) - CONTROL zone (Node 2) LOST, running from the web dashboard
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       LOST   last hb 5.4s    (no data)
+NODE 3  output        ALIVE  last hb 0.9s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: no path |  Node 3: direct |  radio 98 sent, 127 relayed, 0 dropped
+EVENTS:
+      28.6s  Node 3: boot
+      28.6s  Node 2: Node 3 (output) ALIVE
+      28.6s  Node 3: Node 2 (control) ALIVE
+      28.6s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 3 (output)
+      28.6s  Node 3: Node 1 (pump station) ALIVE
+      31.1s  Node 2: operator ACK sent
+      31.1s  Node 1: ACK accepted - leaving SAFE
+      31.1s  Node 2: SYSTEM NORMAL  zone: -
+      33.0s  SIM: Node 2 (control) powered OFF - its heartbeats stop
+      35.3s  Node 1: Node 2 (control) LOST
+      35.3s  Node 1: -> SAFE: lost Node 2 (control)
+      35.3s  Node 3: Node 2 (control) LOST
+      37.0s  SIM: click ignored - the joystick is on Node 2, which is off
+      37.4s  SIM: Node 2 is off - "ack" sent from the web dashboard on Node 1
+      37.4s  Node 1: ACK accepted - running without Node 2
+      37.4s  Node 1: -> DEGRADED
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+[    38.5s] SIM: cup served (emptied)
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> typed: pour coffee 40
+> pour coffee 40
+[    40.1s] SIM: Node 2 is off - "pour" sent from the web dashboard on Node 1
+[    40.1s] coffee pump ON - 40 mL = 2000 ms
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    42.1s] coffee pump OFF - pour done
+
+>>> switch GPIO 19 -> left
+[    42.4s] SIM: Node 2 (control) powered ON
+[    42.4s] Node 2 (control) ALIVE
+[    42.4s] Node 2: boot
+[    42.4s] Node 2: Node 3 (output) ALIVE
+[    42.4s] Node 3: Node 2 (control) ALIVE
+[    42.4s] Node 2: SYSTEM SAFE  zone: waiting for Node 1
+[    42.5s] Node 2: Node 1 (pump station) ALIVE
+[    42.5s] Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+[    42.6s] -> NORMAL
+[    42.6s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=42.7s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.3s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 113 sent, 146 relayed, 0 dropped
+EVENTS:
+      37.4s  Node 1: ACK accepted - running without Node 2
+      37.4s  Node 1: -> DEGRADED
+      38.5s  SIM: cup served (emptied)
+      40.1s  SIM: Node 2 is off - "pour" sent from the web dashboard on Node 1
+      40.1s  Node 1: coffee pump ON - 40 mL = 2000 ms
+      42.1s  Node 1: coffee pump OFF - pour done
+      42.4s  SIM: Node 2 (control) powered ON
+      42.4s  Node 1: Node 2 (control) ALIVE
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+##### PASS: T7 Node 2 lost: SAFE alone; ACK from the web dashboard -> DEGRADED, pours work; Node 2 back -> NORMAL #####
+
+>>> switch GPIO 22 -> right
+[    45.0s] SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=47.7s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.6s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: relayed by Node 2 (multi-hop) |  radio 120 sent, 153 relayed, 0 dropped
+EVENTS:
+      37.4s  Node 1: -> DEGRADED
+      38.5s  SIM: cup served (emptied)
+      40.1s  SIM: Node 2 is off - "pour" sent from the web dashboard on Node 1
+      40.1s  Node 1: coffee pump ON - 40 mL = 2000 ms
+      42.1s  Node 1: coffee pump OFF - pour done
+      42.4s  SIM: Node 2 (control) powered ON
+      42.4s  Node 1: Node 2 (control) ALIVE
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+      45.0s  SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> typed: dash
+> dash
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=49.0s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.9s    cup 0%  (40 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: relayed by Node 2 (multi-hop) |  radio 122 sent, 154 relayed, 0 dropped
+EVENTS:
+      37.4s  Node 1: -> DEGRADED
+      38.5s  SIM: cup served (emptied)
+      40.1s  SIM: Node 2 is off - "pour" sent from the web dashboard on Node 1
+      40.1s  Node 1: coffee pump ON - 40 mL = 2000 ms
+      42.1s  Node 1: coffee pump OFF - pour done
+      42.4s  SIM: Node 2 (control) powered ON
+      42.4s  Node 1: Node 2 (control) ALIVE
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+      45.0s  SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+[    49.0s] SIM: cup served (emptied)
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> typed: pour milk 250
+> pour milk 250
+[    50.6s] milk pump ON - 250 mL = 12500 ms
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=52.7s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.1s    cup 0%  (42 mL in the cup)
+PUMP: milk    relays coffee/milk/cream = 0/1/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: relayed by Node 2 (multi-hop) |  radio 130 sent, 159 relayed, 0 dropped
+EVENTS:
+      40.1s  SIM: Node 2 is off - "pour" sent from the web dashboard on Node 1
+      40.1s  Node 1: coffee pump ON - 40 mL = 2000 ms
+      42.1s  Node 1: coffee pump OFF - pour done
+      42.4s  SIM: Node 2 (control) powered ON
+      42.4s  Node 1: Node 2 (control) ALIVE
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+      45.0s  SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+      49.0s  SIM: cup served (emptied)
+      50.6s  Node 1: milk pump ON - 250 mL = 12500 ms
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=57.7s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.1s    cup 65%  (142 mL in the cup)
+PUMP: milk    relays coffee/milk/cream = 0/1/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: relayed by Node 2 (multi-hop) |  radio 137 sent, 164 relayed, 0 dropped
+EVENTS:
+      40.1s  SIM: Node 2 is off - "pour" sent from the web dashboard on Node 1
+      40.1s  Node 1: coffee pump ON - 40 mL = 2000 ms
+      42.1s  Node 1: coffee pump OFF - pour done
+      42.4s  SIM: Node 2 (control) powered ON
+      42.4s  Node 1: Node 2 (control) ALIVE
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+      45.0s  SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+      49.0s  SIM: cup served (emptied)
+      50.6s  Node 1: milk pump ON - 250 mL = 12500 ms
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    59.1s] milk pump OFF - cup full (Node 3)
+levels raw=1000,2867,2867 pct=24,70,70
+
+##### PASS: T8 multi-hop: Node 3 reached only through Node 2's relay; relayed cup reading still stops the pump #####
+
+>>> switch GPIO 19 -> right
+[    60.6s] SIM: Node 2 (control) powered OFF - its heartbeats stop
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    62.6s] Node 2 (control) LOST
+[    62.6s] -> SAFE: lost Node 2 (control)
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=62.7s ================
+SYSTEM: SAFE      AFFECTED ZONE: CONTROL zone (Node 2) - lost Node 2 (control)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       LOST   last hb 3.1s    (no data)
+NODE 3  output        ALIVE  last hb 2.3s    cup 93%  (170 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: no path |  Node 3: relayed by Node 2 (multi-hop) |  radio 150 sent, 166 relayed, 0 dropped
+EVENTS:
+      42.4s  Node 1: Node 2 (control) ALIVE
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+      45.0s  SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+      49.0s  SIM: cup served (emptied)
+      50.6s  Node 1: milk pump ON - 250 mL = 12500 ms
+      59.1s  Node 1: milk pump OFF - cup full (Node 3)
+      60.6s  SIM: Node 2 (control) powered OFF - its heartbeats stop
+      62.6s  Node 1: Node 2 (control) LOST
+      62.6s  Node 1: -> SAFE: lost Node 2 (control)
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+[    63.4s] Node 3 (output) LOST
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=63.7s ================
+SYSTEM: SAFE      AFFECTED ZONE: CONTROL zone (Node 2) - lost Node 2 (control)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       LOST   last hb 4.0s    (no data)
+NODE 3  output        LOST   last hb 3.3s    cup 93% STALE  (170 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: no path |  Node 3: no path |  radio 153 sent, 166 relayed, 0 dropped
+EVENTS:
+      42.4s  Node 2: boot
+      42.4s  Node 2: Node 3 (output) ALIVE
+      42.4s  Node 3: Node 2 (control) ALIVE
+      42.4s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      42.5s  Node 2: Node 1 (pump station) ALIVE
+      42.5s  Node 2: SYSTEM DEGRADED  zone: pump station: reservoir low
+      42.6s  Node 1: -> NORMAL
+      42.6s  Node 2: SYSTEM NORMAL  zone: -
+      45.0s  SIM: Node 3 moved out of Node 1's range - frames only via Node 2's relay
+      49.0s  SIM: cup served (emptied)
+      50.6s  Node 1: milk pump ON - 250 mL = 12500 ms
+      59.1s  Node 1: milk pump OFF - cup full (Node 3)
+      60.6s  SIM: Node 2 (control) powered OFF - its heartbeats stop
+      62.6s  Node 1: Node 2 (control) LOST
+      62.6s  Node 1: -> SAFE: lost Node 2 (control)
+      63.4s  Node 1: Node 3 (output) LOST
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> switch GPIO 19 -> left
+[    64.6s] SIM: Node 2 (control) powered ON
+[    64.6s] Node 2 (control) ALIVE
+[    64.6s] Node 2: boot
+[    64.6s] Node 2: Node 3 (output) ALIVE
+[    64.6s] Node 3 (output) ALIVE
+[    64.6s] Node 3: Node 2 (control) ALIVE
+[    64.6s] Node 2: SYSTEM SAFE  zone: waiting for Node 1
+[    64.7s] Node 2: Node 1 (pump station) ALIVE
+[    64.7s] Node 3: Node 1 (pump station) ALIVE
+[    64.7s] Node 2: SYSTEM NORMAL  zone: -
+
+>>> switch GPIO 22 -> left
+[    64.7s] SIM: Node 3 back in range of Node 1
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=64.9s ================
+SYSTEM: SAFE      AFFECTED ZONE: CONTROL zone (Node 2) - lost Node 2 (control)
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.3s    cup 93%  (170 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: relayed by Node 2 (multi-hop) |  radio 157 sent, 172 relayed, 0 dropped
+EVENTS:
+      59.1s  Node 1: milk pump OFF - cup full (Node 3)
+      60.6s  SIM: Node 2 (control) powered OFF - its heartbeats stop
+      62.6s  Node 1: Node 2 (control) LOST
+      62.6s  Node 1: -> SAFE: lost Node 2 (control)
+      63.4s  Node 1: Node 3 (output) LOST
+      64.6s  SIM: Node 2 (control) powered ON
+      64.6s  Node 1: Node 2 (control) ALIVE
+      64.6s  Node 2: boot
+      64.6s  Node 2: Node 3 (output) ALIVE
+      64.6s  Node 1: Node 3 (output) ALIVE
+      64.6s  Node 3: Node 2 (control) ALIVE
+      64.6s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      64.7s  Node 2: Node 1 (pump station) ALIVE
+      64.7s  Node 3: Node 1 (pump station) ALIVE
+      64.7s  Node 2: SYSTEM NORMAL  zone: -
+      64.7s  SIM: Node 3 back in range of Node 1
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+[    65.0s] Node 2: SYSTEM SAFE  zone: pump station: lost Node 2 (control)
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    67.2s] Node 2: operator ACK sent
+[    67.2s] ACK accepted - leaving SAFE
+[    67.2s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=67.5s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.1s    cup 93%  (170 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 0 waiting   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 163 sent, 181 relayed, 0 dropped
+EVENTS:
+      63.4s  Node 1: Node 3 (output) LOST
+      64.6s  SIM: Node 2 (control) powered ON
+      64.6s  Node 1: Node 2 (control) ALIVE
+      64.6s  Node 2: boot
+      64.6s  Node 2: Node 3 (output) ALIVE
+      64.6s  Node 1: Node 3 (output) ALIVE
+      64.6s  Node 3: Node 2 (control) ALIVE
+      64.6s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      64.7s  Node 2: Node 1 (pump station) ALIVE
+      64.7s  Node 3: Node 1 (pump station) ALIVE
+      64.7s  Node 2: SYSTEM NORMAL  zone: -
+      64.7s  SIM: Node 3 back in range of Node 1
+      65.0s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 2 (control)
+      67.2s  Node 2: operator ACK sent
+      67.2s  Node 1: ACK accepted - leaving SAFE
+      67.2s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+
+##### PASS: T9 losing the relay node leaves Node 3 unreachable: SAFE; back in range, links read direct #####
+[    68.1s] SIM: cup served (emptied)
+levels raw=1000,2867,2867 pct=24,70,70
+
+>>> typed: order Ana latte
+> order Ana latte
+[    69.7s] order #1: Ana - Latte
+
+>>> typed: order Sam black
+> order Sam black
+[    69.7s] order #2: Sam - Black coffee
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    71.9s] Node 2: pour next order: #1 Ana
+[    71.9s] order #1 pouring: Ana - Latte
+[    71.9s] coffee pump ON - 30 mL = 1500 ms
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=72.5s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.6s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.1s    cup 0%  (11 mL in the cup)
+PUMP: coffee  relays coffee/milk/cream = 1/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 1 waiting, next: Sam   pouring: Ana - Latte
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 179 sent, 196 relayed, 0 dropped
+EVENTS:
+      64.6s  Node 3: Node 2 (control) ALIVE
+      64.6s  Node 2: SYSTEM SAFE  zone: waiting for Node 1
+      64.7s  Node 2: Node 1 (pump station) ALIVE
+      64.7s  Node 3: Node 1 (pump station) ALIVE
+      64.7s  Node 2: SYSTEM NORMAL  zone: -
+      64.7s  SIM: Node 3 back in range of Node 1
+      65.0s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 2 (control)
+      67.2s  Node 2: operator ACK sent
+      67.2s  Node 1: ACK accepted - leaving SAFE
+      67.2s  Node 2: SYSTEM NORMAL  zone: -
+      68.1s  SIM: cup served (emptied)
+      69.7s  Node 1: order #1: Ana - Latte
+      69.7s  Node 1: order #2: Sam - Black coffee
+      71.9s  Node 2: pour next order: #1 Ana
+      71.9s  Node 1: order #1 pouring: Ana - Latte
+      71.9s  Node 1: coffee pump ON - 30 mL = 1500 ms
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+[    73.4s] coffee pump OFF - pour done
+[    73.8s] milk pump ON - 45 mL = 2250 ms
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+[    76.1s] milk pump OFF - pour done
+[    76.5s] order #1 ready: Ana's Latte
+levels raw=1000,2867,2867 pct=24,70,70
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=77.5s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.6s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.4s    cup 3%  (75 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 1 waiting, next: Sam   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 196 sent, 215 relayed, 0 dropped
+EVENTS:
+      64.7s  Node 2: SYSTEM NORMAL  zone: -
+      64.7s  SIM: Node 3 back in range of Node 1
+      65.0s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 2 (control)
+      67.2s  Node 2: operator ACK sent
+      67.2s  Node 1: ACK accepted - leaving SAFE
+      67.2s  Node 2: SYSTEM NORMAL  zone: -
+      68.1s  SIM: cup served (emptied)
+      69.7s  Node 1: order #1: Ana - Latte
+      69.7s  Node 1: order #2: Sam - Black coffee
+      71.9s  Node 2: pour next order: #1 Ana
+      71.9s  Node 1: order #1 pouring: Ana - Latte
+      71.9s  Node 1: coffee pump ON - 30 mL = 1500 ms
+      73.4s  Node 1: coffee pump OFF - pour done
+      73.8s  Node 1: milk pump ON - 45 mL = 2250 ms
+      76.1s  Node 1: milk pump OFF - pour done
+      76.5s  Node 1: order #1 ready: Ana's Latte
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+levels raw=1000,2867,2867 pct=24,70,70
+
+##### PASS: T10 order queue: an order from a phone pours its ingredients in turn (coffee 1.5 s, milk 2.25 s) #####
+
+>>> typed: trip
+> trip
+[    79.1s] -> SAFE: tripped from the dashboard
+[    79.1s] Node 2: SYSTEM SAFE  zone: pump station: tripped from the dashboard
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=79.4s ================
+SYSTEM: SAFE      AFFECTED ZONE: PUMP STATION zone (Node 1) - tripped from the dashboard
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: SAFE  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.3s    cup 3%  (75 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 1 waiting, next: Sam   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 201 sent, 221 relayed, 0 dropped
+EVENTS:
+      65.0s  Node 2: SYSTEM SAFE  zone: pump station: lost Node 2 (control)
+      67.2s  Node 2: operator ACK sent
+      67.2s  Node 1: ACK accepted - leaving SAFE
+      67.2s  Node 2: SYSTEM NORMAL  zone: -
+      68.1s  SIM: cup served (emptied)
+      69.7s  Node 1: order #1: Ana - Latte
+      69.7s  Node 1: order #2: Sam - Black coffee
+      71.9s  Node 2: pour next order: #1 Ana
+      71.9s  Node 1: order #1 pouring: Ana - Latte
+      71.9s  Node 1: coffee pump ON - 30 mL = 1500 ms
+      73.4s  Node 1: coffee pump OFF - pour done
+      73.8s  Node 1: milk pump ON - 45 mL = 2250 ms
+      76.1s  Node 1: milk pump OFF - pour done
+      76.5s  Node 1: order #1 ready: Ana's Latte
+      79.1s  Node 1: -> SAFE: tripped from the dashboard
+      79.1s  Node 2: SYSTEM SAFE  zone: pump station: tripped from the dashboard
+==========================================================================
+
+>>> typed: ack
+> ack
+[    79.7s] ACK accepted - leaving SAFE
+[    79.7s] Node 2: SYSTEM NORMAL  zone: -
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=80.0s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.1s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.9s    cup 3%  (75 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 1 waiting, next: Sam   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 203 sent, 224 relayed, 0 dropped
+EVENTS:
+      67.2s  Node 1: ACK accepted - leaving SAFE
+      67.2s  Node 2: SYSTEM NORMAL  zone: -
+      68.1s  SIM: cup served (emptied)
+      69.7s  Node 1: order #1: Ana - Latte
+      69.7s  Node 1: order #2: Sam - Black coffee
+      71.9s  Node 2: pour next order: #1 Ana
+      71.9s  Node 1: order #1 pouring: Ana - Latte
+      71.9s  Node 1: coffee pump ON - 30 mL = 1500 ms
+      73.4s  Node 1: coffee pump OFF - pour done
+      73.8s  Node 1: milk pump ON - 45 mL = 2250 ms
+      76.1s  Node 1: milk pump OFF - pour done
+      76.5s  Node 1: order #1 ready: Ana's Latte
+      79.1s  Node 1: -> SAFE: tripped from the dashboard
+      79.1s  Node 2: SYSTEM SAFE  zone: pump station: tripped from the dashboard
+      79.7s  Node 1: ACK accepted - leaving SAFE
+      79.7s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
+levels raw=1000,2867,2867 pct=24,70,70
+
+##### PASS: T11 trip SAFE / ACK from the dashboard; every relayed duplicate dropped, nothing processed twice #####
+
+>>> typed: dash
+> dash
+
+================ MESH BARISTA DASHBOARD (Wokwi)  t=80.2s ================
+SYSTEM: NORMAL    AFFECTED ZONE: -
+NODE 1  pump station  ALIVE  (this board)   coffee  24%  milk  70%  cream  70%
+NODE 2  control       ALIVE  last hb 0.3s    its view: NORMAL  menu coffee 60 mL
+NODE 3  output        ALIVE  last hb 0.1s    cup 3%  (75 mL in the cup)
+PUMP: OFF     relays coffee/milk/cream = 0/0/0   VALVE: not fitted (relay NO contact is the shutoff)
+ORDERS: 1 waiting, next: Sam   pouring: none
+MESH PATHS (as Node 1 hears them):  Node 2: direct |  Node 3: direct |  radio 205 sent, 225 relayed, 0 dropped
+EVENTS:
+      67.2s  Node 1: ACK accepted - leaving SAFE
+      67.2s  Node 2: SYSTEM NORMAL  zone: -
+      68.1s  SIM: cup served (emptied)
+      69.7s  Node 1: order #1: Ana - Latte
+      69.7s  Node 1: order #2: Sam - Black coffee
+      71.9s  Node 2: pour next order: #1 Ana
+      71.9s  Node 1: order #1 pouring: Ana - Latte
+      71.9s  Node 1: coffee pump ON - 30 mL = 1500 ms
+      73.4s  Node 1: coffee pump OFF - pour done
+      73.8s  Node 1: milk pump ON - 45 mL = 2250 ms
+      76.1s  Node 1: milk pump OFF - pour done
+      76.5s  Node 1: order #1 ready: Ana's Latte
+      79.1s  Node 1: -> SAFE: tripped from the dashboard
+      79.1s  Node 2: SYSTEM SAFE  zone: pump station: tripped from the dashboard
+      79.7s  Node 1: ACK accepted - leaving SAFE
+      79.7s  Node 2: SYSTEM NORMAL  zone: -
+==========================================================================
