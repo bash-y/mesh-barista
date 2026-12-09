@@ -1,0 +1,20 @@
+ok  boot in SAFE (quiet), operator ACK -> NORMAL, LED green
+ok  joystick menu -> timed 80 mL milk pour, LED white then green
+ok  cup-full reading from Node 3 stops Node 1's pump
+ok  dry-run lock with hysteresis, DEGRADED still pours other ingredients
+ok  Node 3 lost mid-pour: pump off, SAFE, both buzzers, zone named, ACK only after recovery
+ok  Node 2 lost: Node 1 goes SAFE alone with its own buzzer, Node 3 flashes red
+ok  Node 1 lost: dashboard names the pump station, recovery needs ACK
+ok  links: every node heard directly on a bench
+ok  Nodes 1 and 3 out of range: multi-hop through Node 2, cup-full stop still works
+ok  losing the relay trips SAFE; back in range the links read direct again
+receive-queue drops: n1 0, n2 0, n3 1 of 1271 frames
+ok  every message fits in one ESP-NOW frame; receive-queue drops reported above
+ok  every node serves the page and the full status of all three nodes
+ok  dashboard pours and stop work from any node; bad requests are refused
+ok  buzzer and LED tests reach the right node
+ok  Trip SAFE and Acknowledge from the dashboard
+ok  Node 2 off: SAFE, pours refused, Nodes 1 and 3 still serve status, levels and tests
+ok  Node 2 off + ACK: runs DEGRADED from the dashboard; losing Node 3 still locks it in SAFE
+ok  joystick: steps relative to its resting value
+largest status 175 bytes (limit 250), /data 1602 bytes, 1767 frames sent in the run
