@@ -34,7 +34,7 @@ Live: scan the Wi-Fi code, then the barista.io code, enter a name and order. The
 
 ## 9. results
 
-Status as of December 8. Update this slide after the final wrap-up: once the reservoir sensors are calibrated and each pump is timed into a measuring cup, replace the 20 mL/s estimate with the measured rate and move those lines to the left column.
+Status as of December 8: the machine is printed and assembled, all four level sensors are calibrated, and the cup-full stop and the empty-reservoir lock were tested on the hardware. Still open: each pump’s flow rate, so pours are timed at the 20 mL/s default; a dry run of the order queue from two or three phones; and the cream pump’s electrical noise. Once a pump is timed into a measuring cup, replace the 20 mL/s estimate with the measured rate.
 
 ## 10. lessons
 
